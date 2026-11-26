@@ -2039,6 +2039,17 @@ def init_db():
                 mastered_at TEXT
             )
         """)
+        # Table for conversation sessions.
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS conversation_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                ended_at TEXT,
+                status TEXT NOT NULL DEFAULT 'active',
+                main_topic TEXT,
+                summary TEXT
+            )
+        """)
 
         # Table for conversation history.
         connection.execute("""
@@ -2050,6 +2061,64 @@ def init_db():
             )
         """)
 
+        # Table for historical learning events.
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS learning_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                event_date TEXT NOT NULL,
+                conversation_id INTEGER,
+                message_id INTEGER,
+                topic TEXT,
+                subtopic TEXT,
+                vocabulary_id INTEGER,
+                mistake_id INTEGER,
+                context TEXT
+            )
+        """)
+        # Safely add message_id to existing learning_history tables.
+        # learning_history_columns = {
+        #     row[1]
+        #     for row in connection.execute(
+        #         "PRAGMA table_info(learning_history)"
+        #     ).fetchall()
+        # }
+
+        # if "message_id" not in learning_history_columns:
+        #     connection.execute(
+        #         "ALTER TABLE learning_history ADD COLUMN message_id INTEGER"
+        #     )
+        # Safely add session_id to existing tables.
+
+        conversations_columns = {
+            row[1]
+            for row in connection.execute(
+                "PRAGMA table_info(conversations)"
+            ).fetchall()
+        }
+
+        if "session_id" not in conversations_columns:
+            connection.execute(
+                "ALTER TABLE conversations ADD COLUMN session_id INTEGER"
+            )
+
+
+        learning_history_columns = {
+            row[1]
+            for row in connection.execute(
+                "PRAGMA table_info(learning_history)"
+            ).fetchall()
+        }
+
+        if "message_id" not in learning_history_columns:
+            connection.execute(
+                "ALTER TABLE learning_history ADD COLUMN message_id INTEGER"
+            )
+
+        if "session_id" not in learning_history_columns:
+            connection.execute(
+                "ALTER TABLE learning_history ADD COLUMN session_id INTEGER"
+            )
         # Add Phase 3 columns to existing databases.
         existing_columns = {
             row[1]
@@ -2323,16 +2392,265 @@ def get_learning_stats():
 # Conversation history
 # ----------------------------------------------------------------------
 
-def save_message(role, content):
-    """Save one user or tutor message."""
+# def save_message(role, content):
+#     """Save one user or tutor message."""
+
+#     with get_connection() as connection:
+#         connection.execute("""
+#             INSERT INTO conversations (role, content)
+#             VALUES (?, ?)
+#         """, (role, content))
+# def save_message(role, content):
+#     """Save a conversation message and return its database ID."""
+
+#     with get_connection() as connection:
+#         cursor = connection.execute("""
+#             INSERT INTO conversations (role, content)
+#             VALUES (?, ?)
+#         """, (role, content))
+
+#         return cursor.lastrowid
+def create_conversation_session():
+    """Create a new conversation session and return its ID."""
+
+    with get_connection() as connection:
+        cursor = connection.execute("""
+            INSERT INTO conversation_sessions (status)
+            VALUES ('active')
+        """)
+
+        return cursor.lastrowid
+
+
+def end_conversation_session(session_id):
+    """Mark a conversation session as completed."""
+
+    if session_id is None:
+        return
 
     with get_connection() as connection:
         connection.execute("""
-            INSERT INTO conversations (role, content)
-            VALUES (?, ?)
-        """, (role, content))
+            UPDATE conversation_sessions
+            SET status = 'completed',
+                ended_at = ?
+            WHERE id = ?
+        """, (
+            datetime.now().isoformat(timespec="seconds"),
+            session_id,
+        ))
 
 
+def save_message(role, content, session_id=None):
+    """Save a conversation message and return its database ID."""
+
+    with get_connection() as connection:
+        cursor = connection.execute("""
+            INSERT INTO conversations (
+                role,
+                content,
+                session_id
+            )
+            VALUES (?, ?, ?)
+        """, (
+            role,
+            content,
+            session_id,
+        ))
+
+        return cursor.lastrowid
+# def save_learning_event(
+#     event_type,
+#     conversation_id=None,
+#     topic=None,
+#     subtopic=None,
+#     vocabulary_id=None,
+#     mistake_id=None,
+#     context=None,
+# ):
+#     """
+#     Save a meaningful learning event in the historical timeline.
+#     """
+
+#     if isinstance(context, (dict, list)):
+#         context = json.dumps(context, ensure_ascii=False)
+
+#     with get_connection() as connection:
+#         cursor = connection.execute("""
+#             INSERT INTO learning_history (
+#                 event_type,
+#                 event_date,
+#                 conversation_id,
+#                 topic,
+#                 subtopic,
+#                 vocabulary_id,
+#                 mistake_id,
+#                 context
+#             )
+#             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+#         """, (
+#             event_type,
+#             datetime.now().isoformat(timespec="seconds"),
+#             conversation_id,
+#             topic,
+#             subtopic,
+#             vocabulary_id,
+#             mistake_id,
+#             context,
+#         ))
+
+#         return cursor.lastrowid
+
+
+# def save_learning_event(
+#     event_type,
+#     conversation_id=None,
+#     message_id=None,
+#     topic=None,
+#     subtopic=None,
+#     vocabulary_id=None,
+#     mistake_id=None,
+#     context=None,
+# ):
+#     """
+#     Save a meaningful learning event in the historical timeline.
+#     Link the event to its original conversation message.
+#     """
+
+#     if isinstance(context, (dict, list)):
+#         context = json.dumps(context, ensure_ascii=False)
+
+#     with get_connection() as connection:
+#         cursor = connection.execute("""
+#             INSERT INTO learning_history (
+#                 event_type,
+#                 event_date,
+#                 conversation_id,
+#                 message_id,
+#                 topic,
+#                 subtopic,
+#                 vocabulary_id,
+#                 mistake_id,
+#                 context
+#             )
+#             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+#         """, (
+#             event_type,
+#             datetime.now().isoformat(timespec="seconds"),
+#             conversation_id,
+#             message_id,
+#             topic,
+#             subtopic,
+#             vocabulary_id,
+#             mistake_id,
+#             context,
+#         ))
+
+#         return cursor.lastrowid
+
+def save_learning_event(
+    event_type,
+    conversation_id=None,
+    message_id=None,
+    topic=None,
+    subtopic=None,
+    vocabulary_id=None,
+    mistake_id=None,
+    context=None,
+    session_id=None,
+):
+    """
+    Save a meaningful learning event in the historical timeline.
+    Automatically link it to the session of its original message.
+    """
+
+    if isinstance(context, (dict, list)):
+        context = json.dumps(context, ensure_ascii=False)
+
+    with get_connection() as connection:
+
+        # Retrieve the session associated with the original message.
+        if session_id is None and message_id is not None:
+            message = connection.execute("""
+                SELECT session_id
+                FROM conversations
+                WHERE id = ?
+            """, (message_id,)).fetchone()
+
+            if message:
+                session_id = message[0]
+
+        cursor = connection.execute("""
+            INSERT INTO learning_history (
+                event_type,
+                event_date,
+                conversation_id,
+                message_id,
+                topic,
+                subtopic,
+                vocabulary_id,
+                mistake_id,
+                context,
+                session_id
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            event_type,
+            datetime.now().isoformat(timespec="seconds"),
+            conversation_id,
+            message_id,
+            topic,
+            subtopic,
+            vocabulary_id,
+            mistake_id,
+            context,
+            session_id,
+        ))
+
+        return cursor.lastrowid
+
+def get_learning_history(
+    topic=None,
+    event_type=None,
+    limit=50,
+):
+    """
+    Retrieve historical learning events.
+    """
+
+    query = """
+        SELECT
+            id,
+            event_type,
+            event_date,
+            conversation_id,
+            message_id,
+            topic,
+            subtopic,
+            vocabulary_id,
+            mistake_id,
+            context
+        FROM learning_history
+        WHERE 1 = 1
+    """
+
+    params = []
+
+    if topic:
+        query += " AND topic LIKE ?"
+        params.append(f"%{topic}%")
+
+    if event_type:
+        query += " AND event_type = ?"
+        params.append(event_type)
+
+    query += " ORDER BY event_date DESC LIMIT ?"
+    params.append(limit)
+
+    with get_connection() as connection:
+        return connection.execute(
+            query,
+            params,
+        ).fetchall()
 def get_chat_history(limit=30):
     """Return recent conversation messages in chronological order."""
 

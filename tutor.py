@@ -3905,7 +3905,10 @@ from groq import Groq
 
 from memory import (
     init_db,
+    create_conversation_session,
+    end_conversation_session,
     save_message,
+    save_learning_event,
     get_chat_history,
     save_mistake,
     get_mistakes,
@@ -5161,7 +5164,8 @@ The correct value must be a JSON boolean, not a string.
 # 12. RUNTIME TOPIC INTEGRATION
 # ============================================================
 
-def update_conversation_topic(history):
+# def update_conversation_topic(history):
+def update_conversation_topic(history, message_id=None):
     """
     Update the saved conversation topic using recent conversation history.
 
@@ -5235,6 +5239,57 @@ def update_conversation_topic(history):
         print("[DEBUG] New conversation topic detected.")
 
     if main_topic:
+        
+
+        # Detect a genuine change in the main topic.
+        topic_changed = (
+            not previous_main_topic
+            or main_topic.strip().casefold()
+            != previous_main_topic.strip().casefold()
+        )
+
+        # Record the start of a new topic.
+        if topic_changed:
+            save_learning_event(
+                event_type="topic_started",
+                message_id=message_id,
+                topic=main_topic,
+                context={
+                    "source": "topic_detection"
+                },
+            )
+
+        # Identify subtopics newly encountered in this topic context.
+        previous_subtopic_keys = set()
+
+        if not topic_changed:
+            previous_subtopic_keys = {
+                str(item).strip().casefold()
+                for item in previous_subtopics
+                if str(item).strip()
+            }
+
+        for subtopic in subtopics:
+            normalized_subtopic = str(subtopic).strip()
+
+            if not normalized_subtopic:
+                continue
+
+            key = normalized_subtopic.casefold()
+
+            if key not in previous_subtopic_keys:
+                save_learning_event(
+                    event_type="subtopic_encountered",
+                    message_id=message_id,
+                    topic=main_topic,
+                    subtopic=normalized_subtopic,
+                    context={
+                        "source": "topic_detection"
+                    },
+                )
+
+                previous_subtopic_keys.add(key)
+
         save_conversation_topic(
             main_topic,
             subtopics,
@@ -5285,7 +5340,9 @@ def build_conversation_topic_context(topic_data):
 def main():
     init_db()
     init_tutor_state()
-
+    # Create a new conversation session for this program run.
+    session_id = create_conversation_session()
+    print(f"Conversation session started: {session_id}")
     print("\nEnglish Tutor is ready!")
     print("Your conversation history and saved mistakes are available.")
 
@@ -5324,10 +5381,14 @@ def main():
     while True:
         message = input("You: ").strip()
 
+        # if message.lower() == "exit":
+        #     print("Goodbye! Your conversation has been saved.")
+        #     break
         if message.lower() == "exit":
+            end_conversation_session(session_id)
             print("Goodbye! Your conversation has been saved.")
+            print(f"Session {session_id} completed.")
             break
-
         if not message:
             continue
 
@@ -5510,8 +5571,13 @@ def main():
             # SAVE MESSAGE AND LOAD CONVERSATION HISTORY
             # ----------------------------------------------------
 
-            save_message("user", message)
-
+            # save_message("user", message)
+            # user_message_id = save_message("user", message)
+            user_message_id = save_message(
+                "user",
+                message,
+                session_id=session_id,
+            )
             history = get_chat_history(limit=30)
 
             # ----------------------------------------------------
@@ -5525,8 +5591,11 @@ def main():
             ):
 
                 # Detect the current topic using recent conversation history.
-                topic_data = update_conversation_topic(history)
-
+                # topic_data = update_conversation_topic(history)
+                topic_data = update_conversation_topic(
+                    history,
+                    message_id=user_message_id,
+                )
                 # Prepare the topic context for Groq.
                 conversation_topic_context = (
                     build_conversation_topic_context(topic_data)
@@ -5714,8 +5783,12 @@ def main():
 
             print("\nTutor:", answer, "\n")
 
-            save_message("assistant", answer)
-
+            # save_message("assistant", answer)
+            save_message(
+            "assistant",
+            answer,
+            session_id=session_id,
+             )
             # ----------------------------------------------------
             # DETECT AND SAVE GENUINE ENGLISH MISTAKES
             # ----------------------------------------------------
