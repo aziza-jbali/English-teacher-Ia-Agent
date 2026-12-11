@@ -9746,6 +9746,7 @@
 
 
 # 04/12/2026
+import tutor
 import os
 import json
 import time
@@ -11305,14 +11306,31 @@ def build_conversation_topic_context(topic_data):
 # 13. MAIN CONVERSATION LOOP
 # ============================================================
 
-def main():
+def initialize_tutor_session():
+    """
+    Initialize the tutor and create a new conversation session.
+    This function can be called by Streamlit or another interface.
+    """
+
+    init_db()
+    init_tutor_state()
+
+    session_id = create_conversation_session()
+
+    # A new live session starts without inheriting the previous
+    # session's active conversation topic.
+    save_conversation_topic(None, [])
+
+    return session_id
+
+def main(user_message=None, session_id=None):
+    streamlit_mode = user_message is not None
     init_db()
     init_tutor_state()
     # Create a new conversation session for this program run.
-    session_id = create_conversation_session()
-    # Topic context belongs to this live session; historical learning remains
-    # available through the timeline and topic graph. Do not leak the previous
-    # run's active topic into a new conversation.
+    if session_id is None:
+        session_id = create_conversation_session()
+    # Reset the topic only when starting a new terminal session.
     save_conversation_topic(None, [])
     print(f"Conversation session started: {session_id}")
     print("\nEnglish Tutor is ready!")
@@ -11351,7 +11369,10 @@ def main():
     print("\nType 'exit' to close the tutor.\n")
 
     while True:
-        message = input("You: ").strip()
+        if streamlit_mode:
+          message = user_message.strip()
+        else:
+          message = input("You: ").strip()
 
         # if message.lower() == "exit":
         #     print("Goodbye! Your conversation has been saved.")
@@ -11852,6 +11873,8 @@ def main():
             print("\n" + "=" * 45)
             print("VOCABULARY PROGRESS")
             print("=" * 45)
+            if streamlit_mode:
+               return answer
 
             print(
                 f"You have learned {vocabulary_count} "

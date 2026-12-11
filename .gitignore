@@ -34,3 +34,24 @@ tmp/
 .env
 .env
 .env
+
+# Audio files
+*.mp3
+*.wav
+
+# Generated audio
+generated_audio/
+audio_recordings/
+
+# AI models
+*.pt
+*.pth
+*.bin
+
+# Python virtual environment
+.new_venv/
+venv/
+__pycache__/
+
+# Temporary files
+*.tmp
