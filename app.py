@@ -1444,6 +1444,524 @@
 
 
 
+# 12/12/2026
+# import difflib
+# import hashlib
+# import html
+# import re
+# from datetime import datetime
+# from pathlib import Path
+
+# import streamlit as st
+
+# import tutor
+# from avatar import render_avatar
+# from speech_to_text import SpeechToText
+# from tts import generate_speech
+
+# AVATAR_PATH = Path(__file__).parent / "tutor_avatar.png"
+
+
+# @st.cache_resource
+# def load_speech_model():
+#     return SpeechToText(model_name="tiny")
+
+
+# # --------------------------------------------------
+# # PAGE + THEME
+# # --------------------------------------------------
+
+# st.set_page_config(page_title="English Tutor", page_icon="🎓", layout="wide")
+
+# st.markdown(
+#     """
+# <style>
+# @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+# :root { --cyan:#22d3ee; --pink:#f472b6; --card:#1a1a2e; --edge:rgba(255,255,255,.08); --muted:#9c9cba; }
+
+# html, body, .stApp, [class*="css"] { font-family:'Inter',system-ui,sans-serif; color:#f2f0ff; }
+# .stApp { background: radial-gradient(60rem 34rem at 50% 28%, rgba(34,211,238,.07), transparent 65%), #080818; }
+# header[data-testid="stHeader"] { background:transparent; }
+# #MainMenu, footer { visibility:hidden; }
+# .block-container { max-width:1180px; padding-top:2.4rem; padding-bottom:4rem; }
+
+# /* HUD cards */
+# .hud-card { background:var(--card); border:1px solid var(--edge); border-radius:16px; padding:15px 20px; margin-bottom:14px; }
+# .hud-label { font-size:12.5px; color:var(--muted); letter-spacing:.03em; text-transform:uppercase; margin-bottom:6px; }
+# .hud-value { font-size:16px; font-weight:500; line-height:1.4; }
+# .hud-value .old { color:var(--pink); font-weight:600; }
+# .hud-value .new { color:var(--cyan); font-weight:600; }
+# .hud-muted { color:var(--muted); }
+# .hud-score .num { font-size:40px; font-weight:600; color:var(--cyan); line-height:1.1; }
+# .hud-score .sub { font-size:14px; margin:2px 0 12px; }
+# .hud-bar { height:8px; border-radius:99px; background:rgba(255,255,255,.1); overflow:hidden; }
+# .hud-bar > div { height:100%; border-radius:99px; background:linear-gradient(90deg,#22d3ee,#38bdf8); }
+# .caption { text-align:center; font-size:20px; line-height:1.45; min-height:3rem; padding:0 1rem; margin-top:-.6rem; }
+
+
+# /* Bottom bar */
+# .st-key-hudbar {
+#     max-width: 760px;
+#     margin: 1.2rem auto 0;
+# }
+
+# /* Text input: all internal layers */
+# .st-key-hudbar [data-testid="stTextInput"],
+# .st-key-hudbar [data-baseweb="input"],
+# .st-key-hudbar [data-baseweb="base-input"],
+# .st-key-hudbar [data-baseweb="input"] > div {
+#     background-color: #0b1625 !important;
+#     border: 1px solid rgba(34, 211, 238, .35) !important;
+#     border-radius: 16px !important;
+#     box-shadow: none !important;
+# }
+
+# /* Actual typed text */
+# .st-key-hudbar input,
+# .st-key-hudbar input[type="text"] {
+#     background-color: #0b1625 !important;
+#     color: #e6faff !important;
+#     -webkit-text-fill-color: #e6faff !important;
+#     caret-color: #22d3ee !important;
+#     padding: .95rem 1rem !important;
+#     border: none !important;
+# }
+
+# /* Placeholder */
+# .st-key-hudbar input::placeholder {
+#     color: #829bad !important;
+#     -webkit-text-fill-color: #829bad !important;
+#     opacity: 1 !important;
+# }
+
+# /* Focus */
+# .st-key-hudbar [data-baseweb="input"]:focus-within,
+# .st-key-hudbar [data-baseweb="base-input"]:focus-within {
+#     border-color: #22d3ee !important;
+#     box-shadow: 0 0 0 3px rgba(34, 211, 238, .18) !important;
+# }
+
+# /* Text input label */
+# .st-key-hudbar label {
+#     color: #d9f7ff !important;
+# }
+
+# /* Voice recorder */
+# [data-testid="stAudioInput"] {
+#     background: transparent !important;
+#     border: 0 !important;
+#     padding: 0 !important;
+# }
+
+# [data-testid="stAudioInput"] > div {
+#     background: #0c1f2b !important;
+#     border: 1px solid rgba(34, 211, 238, .45) !important;
+#     border-radius: 999px !important;
+# }
+
+# [data-testid="stAudioInput"] button {
+#     background: #22d3ee !important;
+#     border-radius: 50% !important;
+# }
+
+# [data-testid="stAudioInput"] span,
+# [data-testid="stAudioInput"] p {
+#     color: #bdefff !important;
+# }
+
+# /* Buttons */
+# .stButton > button {
+#     border-radius: 16px;
+#     border: 1px solid rgba(255,255,255,.08);
+#     background: rgba(255,255,255,.05);
+#     color: #f2f0ff !important;
+#     font-weight: 600;
+# }
+
+# .stButton > button:hover {
+#     border-color: #22d3ee !important;
+#     color: #fff !important;
+# }
+
+# .stButton > button[kind="primary"] {
+#     border: 0;
+#     padding: .85rem 1rem;
+#     background: linear-gradient(95deg,#7c3aed,#db2777) !important;
+#     box-shadow: 0 12px 30px -12px rgba(219,39,119,.8);
+# }
+
+# .stButton > button p {
+#     color: #fff !important;
+#     font-weight: 600;
+# }
+# /* Voice recorder, compact cyan pill */
+# [data-testid="stAudioInput"] { background:transparent; border:0; padding:0; }
+# [data-testid="stAudioInput"] > div { background:#0c1f2b !important; border:1px solid rgba(34,211,238,.45) !important; border-radius:999px !important; }
+# [data-testid="stAudioInput"] button { background:var(--cyan) !important; border-radius:50% !important; }
+# [data-testid="stAudioInput"] button svg { fill:#04202a !important; color:#04202a !important; }
+# [data-testid="stAudioInput"] span, [data-testid="stAudioInput"] p { color:#bdefff !important; }
+
+# /* Buttons */
+# .stButton > button { border-radius:16px; border:1px solid var(--edge); background:rgba(255,255,255,.05); color:#f2f0ff; font-weight:600; }
+# .stButton > button:hover { border-color:var(--cyan); color:#fff; }
+# .stButton > button[kind="primary"] { border:0; padding:.85rem 1rem; background:linear-gradient(95deg,#7c3aed,#db2777); box-shadow:0 12px 30px -12px rgba(219,39,119,.8); }
+# .stButton > button p { color:#fff !important; font-weight:600; }
+# .chips { max-width:760px; margin:.6rem auto 0; }
+
+# [data-testid="stExpander"] { background:var(--card); border:1px solid var(--edge); border-radius:16px; margin-top:2rem; }
+# [data-testid="stChatMessage"] { background:rgba(255,255,255,.04); border-radius:14px; }
+# </style>
+# """,
+#     unsafe_allow_html=True,
+# )
+
+
+# # --------------------------------------------------
+# # SESSION STATE
+# # --------------------------------------------------
+
+# if "messages" not in st.session_state:
+#     st.session_state.messages = []
+
+# if "draft" not in st.session_state:
+#     st.session_state.draft = ""
+
+# if "selected_instruction" not in st.session_state:
+#     st.session_state.selected_instruction = ""
+
+# if "last_transcribed_audio_hash" not in st.session_state:
+#     st.session_state.last_transcribed_audio_hash = None
+
+# # Pronunciation score (0-100). Nothing computes it yet; set it from your own scorer.
+# if "pron_score" not in st.session_state:
+#     st.session_state.pron_score = None
+
+# if "tutor_session_id" not in st.session_state:
+#     tutor.init_db()
+#     st.session_state.tutor_session_id = tutor.create_conversation_session()
+
+
+# # --------------------------------------------------
+# # LOGIC (unchanged)
+# # --------------------------------------------------
+
+# def prepare_speech_text(answer):
+#     """
+#     Remove standalone section headings before sending the tutor's answer to TTS.
+#     Keep the actual correction, explanation, and answer content.
+#     """
+#     if not isinstance(answer, str):
+#         answer = str(answer)
+
+#     headings_to_skip = {
+#         "english correction",
+#         "why / more natural english",
+#         "answer",
+#     }
+
+#     cleaned_lines = []
+#     for line in answer.splitlines():
+#         if line.strip().rstrip(":").strip().lower() in headings_to_skip:
+#             continue
+#         cleaned_lines.append(line)
+
+#     return "\n".join(cleaned_lines).strip()
+
+
+# def send_message():
+#     text = st.session_state.draft.strip()
+
+#     if not text:
+#         return
+
+#     st.session_state.messages.append({
+#         "role": "user",
+#         "content": text,
+#     })
+
+#     try:
+#         with st.spinner("Tutor is thinking..."):
+#             answer = tutor.main(
+#                 user_message=text,
+#                 session_id=st.session_state.tutor_session_id,
+#             )
+
+#         if answer:
+#             assistant_message = {
+#                 "role": "assistant",
+#                 "content": answer,
+#                 "audio_path": None,
+#                 "tts_error": None,
+#                 "user_text": text,  # used by the Correction card
+#             }
+
+#             speech_text = prepare_speech_text(answer)
+
+#             if speech_text:
+#                 try:
+#                     # with st.spinner("Your tutor is preparing her voice..."):
+#                     #     audio_path = generate_speech(speech_text)
+#                     with st.spinner("JARVIS is preparing his voice..."):
+
+#                         audio_folder = Path(__file__).parent / "generated_audio"
+#                         audio_folder.mkdir(parents=True, exist_ok=True)
+
+#                         audio_filename = (
+#                              f"tutor_response_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.wav"
+#                         )
+
+#                         audio_path = generate_speech(
+#                             speech_text,
+#                             output_file=str(audio_folder / audio_filename)
+#                         )
+#                         if audio_path:
+#                             assistant_message["audio_path"] = str(audio_path)
+#                         else:
+#                             assistant_message["tts_error"] = (
+#                                 "The tutor replied, but the speech engine did not return an audio file."
+#                             )
+
+#                 except Exception as tts_error:
+#                     assistant_message["tts_error"] = (
+#                         f"The tutor replied in text, but speech generation failed: {tts_error}"
+#                     )
+
+#             st.session_state.messages.append(assistant_message)
+#             st.session_state.draft = ""
+
+#         else:
+#             st.session_state.messages.append({
+#                 "role": "assistant",
+#                 "content": (
+#                     "Tutor did not return a response. "
+#                     "Your text is still in the editor so you can retry."
+#                 ),
+#                 "audio_path": None,
+#             })
+
+#     except Exception as error:
+#         st.session_state.messages.append({
+#             "role": "assistant",
+#             "content": f"Tutor error: {error}. Your text is still in the editor.",
+#             "audio_path": None,
+#         })
+
+
+# def use_starter(text):
+#     st.session_state.selected_instruction = text
+#     st.session_state.draft = text
+
+
+# # --------------------------------------------------
+# # HUD HELPERS: turn the tutor's reply into card content
+# # --------------------------------------------------
+
+# _SECTIONS = {
+#     "english correction": "correction",
+#     "correction": "correction",
+#     "why / more natural english": "why",
+#     "answer": "answer",
+#     "new word": "new_word",
+#     "vocabulary": "new_word",
+# }
+
+
+# def parse_answer(answer):
+#     """Split the tutor's reply into its headed sections."""
+#     sections, current = {}, None
+#     for line in str(answer).splitlines():
+#         key = re.sub(r"[*#_`]", "", line).strip().rstrip(":").strip().lower()
+#         if key in _SECTIONS:
+#             current = _SECTIONS[key]
+#             sections.setdefault(current, [])
+#         elif current:
+#             sections[current].append(line)
+#     return {k: "\n".join(v).strip() for k, v in sections.items()}
+
+
+# def plain(text):
+#     return re.sub(r"\s+", " ", re.sub(r"[*#_`>]", "", text or "")).strip()
+
+
+# def short(text, limit=170):
+#     text = plain(text)
+#     return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + "…"
+
+
+# def correction_html(user_text, correction):
+#     """'I go → I went' style card: old words in pink, new words in cyan."""
+#     esc = html.escape
+#     if not correction:
+#         return '<span class="hud-muted">Corrections will appear here.</span>'
+
+#     fixed = plain(correction)
+#     if user_text and "\n" not in correction.strip() and len(fixed.split()) <= 30:
+#         a, b = user_text.split(), fixed.split()
+#         norm = lambda w: re.sub(r"\W+", "", w.lower())
+#         sm = difflib.SequenceMatcher(None, [norm(w) for w in a], [norm(w) for w in b])
+#         old, new, changed = [], [], False
+#         for op, i1, i2, j1, j2 in sm.get_opcodes():
+#             if op == "equal":
+#                 old += [esc(w) for w in a[i1:i2]]
+#                 new += [esc(w) for w in b[j1:j2]]
+#             else:
+#                 changed = True
+#                 old += [f'<span class="old">{esc(w)}</span>' for w in a[i1:i2]]
+#                 new += [f'<span class="new">{esc(w)}</span>' for w in b[j1:j2]]
+#         if not changed:
+#             return "Nice, no corrections needed."
+#         return f'{" ".join(old)} → {" ".join(new)}'
+
+#     return esc(short(correction, 140))
+
+
+# def card(label, body, extra_class=""):
+#     return (
+#         f'<div class="hud-card {extra_class}"><div class="hud-label">{label}</div>{body}</div>'
+#     )
+
+
+# # --------------------------------------------------
+# # LATEST TUTOR REPLY → HUD DATA
+# # --------------------------------------------------
+
+# last = next((m for m in reversed(st.session_state.messages) if m["role"] == "assistant"), None)
+# parsed = parse_answer(last["content"]) if last else {}
+
+# if last:
+#     caption = short(parsed.get("answer") or last["content"])
+# else:
+#     caption = "Hi! Tap the mic or type a message to start."
+
+# new_word = parsed.get("new_word")
+# score = st.session_state.pron_score
+
+
+# # --------------------------------------------------
+# # TOP ROW: cards | avatar | score
+# # --------------------------------------------------
+
+# left, center, right = st.columns([1, 1.7, 1], gap="large")
+
+# with left:
+#     st.markdown(
+#         card("Correction", f'<div class="hud-value">{correction_html(last.get("user_text") if last else None, parsed.get("correction"))}</div>')
+#         + card(
+#             "New word",
+#             f'<div class="hud-value">{html.escape(short(new_word, 90))}</div>'
+#             if new_word
+#             else '<div class="hud-value hud-muted">New words will appear here.</div>',
+#         ),
+#         unsafe_allow_html=True,
+#     )
+
+# with center:
+#     audio_file = last.get("audio_path") if last else None
+#     msg_id = f"{len(st.session_state.messages)}-{Path(audio_file).stem}" if audio_file else "idle"
+#     render_avatar(AVATAR_PATH, audio_path=audio_file, msg_id=msg_id)
+#     st.markdown(f'<div class="caption">{html.escape(caption)}</div>', unsafe_allow_html=True)
+
+#     if last and last.get("tts_error"):
+#         st.caption(last["tts_error"])
+
+# with right:
+#     shown = f"{int(score)}%" if score is not None else "—"
+#     width = int(score) if score is not None else 0
+#     st.markdown(
+#         card(
+#             "Today",
+#             f'<div class="num">{shown}</div><div class="sub">Pronunciation score</div>'
+#             f'<div class="hud-bar"><div style="width:{width}%"></div></div>',
+#             "hud-score",
+#         ),
+#         unsafe_allow_html=True,
+#     )
+
+
+# # --------------------------------------------------
+# # BOTTOM BAR: mic | message | send
+# # --------------------------------------------------
+
+# with st.container(key="hudbar"):
+#     mic_col, text_col, send_col = st.columns([2.2, 5, 1.3], gap="small", vertical_alignment="center")
+
+#     with mic_col:
+#         audio_data = st.audio_input(
+#             "Tap the mic and speak",
+#             key="voice_recording",
+#             label_visibility="collapsed",
+#         )
+
+#         if audio_data is not None:
+#             audio_bytes = audio_data.getvalue()
+
+#             # Identify this recording to avoid transcribing it again.
+#             audio_hash = hashlib.sha256(audio_bytes).hexdigest()
+
+#             if audio_hash != st.session_state.last_transcribed_audio_hash:
+#                 with st.spinner("Transcribing..."):
+#                     try:
+#                         folder = Path("audio_recordings")
+#                         folder.mkdir(parents=True, exist_ok=True)
+
+#                         filename = datetime.now().strftime("recording_%Y%m%d_%H%M%S_%f.wav")
+#                         rec_path = folder / filename
+#                         rec_path.write_bytes(audio_bytes)
+
+#                         speech_model = load_speech_model()
+#                         transcription = speech_model.transcribe(str(rec_path))
+
+#                         # Populate the editable text box.
+#                         st.session_state.draft = transcription
+
+#                         # Mark this recording as processed.
+#                         st.session_state.last_transcribed_audio_hash = audio_hash
+
+#                         st.toast("Transcription completed!", icon="✅")
+
+#                     except Exception as error:
+#                         st.toast(f"Transcription failed: {error}", icon="⚠️")
+
+#     with text_col:
+#         st.text_input(
+#             "Your message",
+#             key="draft",
+#             placeholder="Edit your words, then send...",
+#             label_visibility="collapsed",
+#         )
+
+#     with send_col:
+#         st.button("Send", type="primary", use_container_width=True, on_click=send_message)
+
+#     c1, c2, _ = st.columns([1, 1, 2.2])
+#     for col, starter in zip((c1, c2), ["Practice small talk", "Correct my grammar"]):
+#         col.button(starter, key=f"starter_{starter}", on_click=use_starter, args=(starter,), use_container_width=True)
+
+
+# # --------------------------------------------------
+# # CONVERSATION HISTORY (kept from the old layout)
+# # --------------------------------------------------
+
+# with st.expander("Conversation history"):
+#     if not st.session_state.messages:
+#         st.caption("Nothing here yet.")
+
+#     for message in st.session_state.messages:
+#         with st.chat_message(message["role"]):
+#             st.markdown(message["content"])
+
+#             audio_path = message.get("audio_path")
+#             if message["role"] == "assistant" and audio_path:
+#                 audio_file_path = Path(audio_path)
+#                 if audio_file_path.is_file():
+#                     st.audio(str(audio_file_path), format="audio/wav")
+#                 else:
+#                     st.warning("The tutor's audio file is no longer available.")
+
+
+
+
+
 
 import difflib
 import hashlib
@@ -1459,8 +1977,18 @@ from avatar import render_avatar
 from speech_to_text import SpeechToText
 from tts import generate_speech
 
-AVATAR_PATH = Path(__file__).parent / "tutor_avatar.png"
 
+# --------------------------------------------------
+# PATHS
+# --------------------------------------------------
+
+BASE_DIR = Path(__file__).parent
+AVATAR_PATH = BASE_DIR / "tutor_avatar.png"
+
+
+# --------------------------------------------------
+# SPEECH MODEL
+# --------------------------------------------------
 
 @st.cache_resource
 def load_speech_model():
@@ -1471,145 +1999,241 @@ def load_speech_model():
 # PAGE + THEME
 # --------------------------------------------------
 
-st.set_page_config(page_title="English Tutor", page_icon="🎓", layout="wide")
+st.set_page_config(
+    page_title="English Tutor",
+    page_icon="🎓",
+    layout="wide"
+)
 
 st.markdown(
     """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-:root { --cyan:#22d3ee; --pink:#f472b6; --card:#1a1a2e; --edge:rgba(255,255,255,.08); --muted:#9c9cba; }
 
-html, body, .stApp, [class*="css"] { font-family:'Inter',system-ui,sans-serif; color:#f2f0ff; }
-.stApp { background: radial-gradient(60rem 34rem at 50% 28%, rgba(34,211,238,.07), transparent 65%), #080818; }
-header[data-testid="stHeader"] { background:transparent; }
-#MainMenu, footer { visibility:hidden; }
-.block-container { max-width:1180px; padding-top:2.4rem; padding-bottom:4rem; }
-
-/* HUD cards */
-.hud-card { background:var(--card); border:1px solid var(--edge); border-radius:16px; padding:15px 20px; margin-bottom:14px; }
-.hud-label { font-size:12.5px; color:var(--muted); letter-spacing:.03em; text-transform:uppercase; margin-bottom:6px; }
-.hud-value { font-size:16px; font-weight:500; line-height:1.4; }
-.hud-value .old { color:var(--pink); font-weight:600; }
-.hud-value .new { color:var(--cyan); font-weight:600; }
-.hud-muted { color:var(--muted); }
-.hud-score .num { font-size:40px; font-weight:600; color:var(--cyan); line-height:1.1; }
-.hud-score .sub { font-size:14px; margin:2px 0 12px; }
-.hud-bar { height:8px; border-radius:99px; background:rgba(255,255,255,.1); overflow:hidden; }
-.hud-bar > div { height:100%; border-radius:99px; background:linear-gradient(90deg,#22d3ee,#38bdf8); }
-.caption { text-align:center; font-size:20px; line-height:1.45; min-height:3rem; padding:0 1rem; margin-top:-.6rem; }
-
-
-/* Bottom bar */
-.st-key-hudbar {
-    max-width: 760px;
-    margin: 1.2rem auto 0;
+:root {
+    --cyan:#22d3ee;
+    --pink:#f472b6;
+    --card:#1a1a2e;
+    --edge:rgba(255,255,255,.08);
+    --muted:#9c9cba;
 }
 
-/* Text input: all internal layers */
+html, body, .stApp, [class*="css"] {
+    font-family:'Inter',system-ui,sans-serif;
+    color:#f2f0ff;
+}
+
+.stApp {
+    background:radial-gradient(
+        60rem 34rem at 50% 28%,
+        rgba(34,211,238,.07),
+        transparent 65%
+    ), #080818;
+}
+
+header[data-testid="stHeader"] {
+    background:transparent;
+}
+
+#MainMenu, footer {
+    visibility:hidden;
+}
+
+.block-container {
+    max-width:1180px;
+    padding-top:2.4rem;
+    padding-bottom:4rem;
+}
+
+/* HUD CARDS */
+
+.hud-card {
+    background:var(--card);
+    border:1px solid var(--edge);
+    border-radius:16px;
+    padding:15px 20px;
+    margin-bottom:14px;
+}
+
+.hud-label {
+    font-size:12.5px;
+    color:var(--muted);
+    letter-spacing:.03em;
+    text-transform:uppercase;
+    margin-bottom:6px;
+}
+
+.hud-value {
+    font-size:16px;
+    font-weight:500;
+    line-height:1.4;
+}
+
+.hud-value .old {
+    color:var(--pink);
+    font-weight:600;
+}
+
+.hud-value .new {
+    color:var(--cyan);
+    font-weight:600;
+}
+
+.hud-muted {
+    color:var(--muted);
+}
+
+.hud-score .num {
+    font-size:40px;
+    font-weight:600;
+    color:var(--cyan);
+    line-height:1.1;
+}
+
+.hud-score .sub {
+    font-size:14px;
+    margin:2px 0 12px;
+}
+
+.hud-bar {
+    height:8px;
+    border-radius:99px;
+    background:rgba(255,255,255,.1);
+    overflow:hidden;
+}
+
+.hud-bar > div {
+    height:100%;
+    border-radius:99px;
+    background:linear-gradient(90deg,#22d3ee,#38bdf8);
+}
+
+.caption {
+    text-align:center;
+    font-size:20px;
+    line-height:1.45;
+    min-height:3rem;
+    padding:0 1rem;
+    margin-top:-.6rem;
+}
+
+/* BOTTOM BAR */
+
+.st-key-hudbar {
+    max-width:760px;
+    margin:1.2rem auto 0;
+}
+
+/* TEXT INPUT */
+
 .st-key-hudbar [data-testid="stTextInput"],
 .st-key-hudbar [data-baseweb="input"],
 .st-key-hudbar [data-baseweb="base-input"],
 .st-key-hudbar [data-baseweb="input"] > div {
-    background-color: #0b1625 !important;
-    border: 1px solid rgba(34, 211, 238, .35) !important;
-    border-radius: 16px !important;
-    box-shadow: none !important;
+    background-color:#0b1625 !important;
+    border:1px solid rgba(34,211,238,.35) !important;
+    border-radius:16px !important;
+    box-shadow:none !important;
 }
 
-/* Actual typed text */
 .st-key-hudbar input,
 .st-key-hudbar input[type="text"] {
-    background-color: #0b1625 !important;
-    color: #e6faff !important;
-    -webkit-text-fill-color: #e6faff !important;
-    caret-color: #22d3ee !important;
-    padding: .95rem 1rem !important;
-    border: none !important;
+    background-color:#0b1625 !important;
+    color:#e6faff !important;
+    -webkit-text-fill-color:#e6faff !important;
+    caret-color:#22d3ee !important;
+    padding:.95rem 1rem !important;
+    border:none !important;
 }
 
-/* Placeholder */
 .st-key-hudbar input::placeholder {
-    color: #829bad !important;
-    -webkit-text-fill-color: #829bad !important;
-    opacity: 1 !important;
+    color:#829bad !important;
+    -webkit-text-fill-color:#829bad !important;
+    opacity:1 !important;
 }
 
-/* Focus */
 .st-key-hudbar [data-baseweb="input"]:focus-within,
 .st-key-hudbar [data-baseweb="base-input"]:focus-within {
-    border-color: #22d3ee !important;
-    box-shadow: 0 0 0 3px rgba(34, 211, 238, .18) !important;
+    border-color:#22d3ee !important;
+    box-shadow:0 0 0 3px rgba(34,211,238,.18) !important;
 }
 
-/* Text input label */
 .st-key-hudbar label {
-    color: #d9f7ff !important;
+    color:#d9f7ff !important;
 }
 
-/* Voice recorder */
+/* VOICE RECORDER */
+
 [data-testid="stAudioInput"] {
-    background: transparent !important;
-    border: 0 !important;
-    padding: 0 !important;
+    background:transparent !important;
+    border:0 !important;
+    padding:0 !important;
 }
 
 [data-testid="stAudioInput"] > div {
-    background: #0c1f2b !important;
-    border: 1px solid rgba(34, 211, 238, .45) !important;
-    border-radius: 999px !important;
+    background:#0c1f2b !important;
+    border:1px solid rgba(34,211,238,.45) !important;
+    border-radius:999px !important;
 }
 
 [data-testid="stAudioInput"] button {
-    background: #22d3ee !important;
-    border-radius: 50% !important;
+    background:var(--cyan) !important;
+    border-radius:50% !important;
+}
+
+[data-testid="stAudioInput"] button svg {
+    fill:#04202a !important;
+    color:#04202a !important;
 }
 
 [data-testid="stAudioInput"] span,
 [data-testid="stAudioInput"] p {
-    color: #bdefff !important;
+    color:#bdefff !important;
 }
 
-/* Buttons */
+/* BUTTONS */
+
 .stButton > button {
-    border-radius: 16px;
-    border: 1px solid rgba(255,255,255,.08);
-    background: rgba(255,255,255,.05);
-    color: #f2f0ff !important;
-    font-weight: 600;
+    border-radius:16px;
+    border:1px solid var(--edge);
+    background:rgba(255,255,255,.05);
+    color:#f2f0ff !important;
+    font-weight:600;
 }
 
 .stButton > button:hover {
-    border-color: #22d3ee !important;
-    color: #fff !important;
+    border-color:var(--cyan) !important;
+    color:#fff !important;
 }
 
 .stButton > button[kind="primary"] {
-    border: 0;
-    padding: .85rem 1rem;
-    background: linear-gradient(95deg,#7c3aed,#db2777) !important;
-    box-shadow: 0 12px 30px -12px rgba(219,39,119,.8);
+    border:0;
+    padding:.85rem 1rem;
+    background:linear-gradient(95deg,#7c3aed,#db2777) !important;
+    box-shadow:0 12px 30px -12px rgba(219,39,119,.8);
 }
 
 .stButton > button p {
-    color: #fff !important;
-    font-weight: 600;
+    color:#fff !important;
+    font-weight:600;
 }
-/* Voice recorder, compact cyan pill */
-[data-testid="stAudioInput"] { background:transparent; border:0; padding:0; }
-[data-testid="stAudioInput"] > div { background:#0c1f2b !important; border:1px solid rgba(34,211,238,.45) !important; border-radius:999px !important; }
-[data-testid="stAudioInput"] button { background:var(--cyan) !important; border-radius:50% !important; }
-[data-testid="stAudioInput"] button svg { fill:#04202a !important; color:#04202a !important; }
-[data-testid="stAudioInput"] span, [data-testid="stAudioInput"] p { color:#bdefff !important; }
 
-/* Buttons */
-.stButton > button { border-radius:16px; border:1px solid var(--edge); background:rgba(255,255,255,.05); color:#f2f0ff; font-weight:600; }
-.stButton > button:hover { border-color:var(--cyan); color:#fff; }
-.stButton > button[kind="primary"] { border:0; padding:.85rem 1rem; background:linear-gradient(95deg,#7c3aed,#db2777); box-shadow:0 12px 30px -12px rgba(219,39,119,.8); }
-.stButton > button p { color:#fff !important; font-weight:600; }
-.chips { max-width:760px; margin:.6rem auto 0; }
+.chips {
+    max-width:760px;
+    margin:.6rem auto 0;
+}
 
-[data-testid="stExpander"] { background:var(--card); border:1px solid var(--edge); border-radius:16px; margin-top:2rem; }
-[data-testid="stChatMessage"] { background:rgba(255,255,255,.04); border-radius:14px; }
+[data-testid="stExpander"] {
+    background:var(--card);
+    border:1px solid var(--edge);
+    border-radius:16px;
+    margin-top:2rem;
+}
+
+[data-testid="stChatMessage"] {
+    background:rgba(255,255,255,.04);
+    border-radius:14px;
+}
 </style>
 """,
     unsafe_allow_html=True,
@@ -1632,7 +2256,6 @@ if "selected_instruction" not in st.session_state:
 if "last_transcribed_audio_hash" not in st.session_state:
     st.session_state.last_transcribed_audio_hash = None
 
-# Pronunciation score (0-100). Nothing computes it yet; set it from your own scorer.
 if "pron_score" not in st.session_state:
     st.session_state.pron_score = None
 
@@ -1642,33 +2265,41 @@ if "tutor_session_id" not in st.session_state:
 
 
 # --------------------------------------------------
-# LOGIC (unchanged)
+# SPEECH TEXT PREPARATION
 # --------------------------------------------------
 
+
 def prepare_speech_text(answer):
-    """
-    Remove standalone section headings before sending the tutor's answer to TTS.
-    Keep the actual correction, explanation, and answer content.
-    """
+
     if not isinstance(answer, str):
         answer = str(answer)
 
-    headings_to_skip = {
-        "english correction",
-        "why / more natural english",
-        "answer",
-    }
+    # Extract ONLY the Answer section
+    match = re.search(
+        r"(?im)^\s*(?:\*\*)?Answer(?:\*\*)?\s*:?\s*\n?(.*)",
+        answer
+    )
 
-    cleaned_lines = []
-    for line in answer.splitlines():
-        if line.strip().rstrip(":").strip().lower() in headings_to_skip:
-            continue
-        cleaned_lines.append(line)
+    if match:
+        speech_text = match.group(1).strip()
+    else:
+        # If no Answer heading exists, do not read the whole correction.
+        return ""
 
-    return "\n".join(cleaned_lines).strip()
+    # Remove Markdown formatting
+    speech_text = re.sub(r"\*\*(.*?)\*\*", r"\1", speech_text)
+    speech_text = re.sub(r"\*(.*?)\*", r"\1", speech_text)
+    speech_text = re.sub(r"`(.*?)`", r"\1", speech_text)
 
+    return speech_text.strip()
+
+
+# --------------------------------------------------
+# SEND MESSAGE + JARVIS TTS
+# --------------------------------------------------
 
 def send_message():
+
     text = st.session_state.draft.strip()
 
     if not text:
@@ -1680,44 +2311,68 @@ def send_message():
     })
 
     try:
+
         with st.spinner("Tutor is thinking..."):
+
             answer = tutor.main(
                 user_message=text,
                 session_id=st.session_state.tutor_session_id,
             )
 
         if answer:
+
             assistant_message = {
                 "role": "assistant",
                 "content": answer,
                 "audio_path": None,
                 "tts_error": None,
-                "user_text": text,  # used by the Correction card
+                "user_text": text,
             }
 
             speech_text = prepare_speech_text(answer)
 
             if speech_text:
-                try:
-                    with st.spinner("Your tutor is preparing her voice..."):
-                        audio_path = generate_speech(speech_text)
 
-                    if audio_path:
-                        assistant_message["audio_path"] = str(audio_path)
-                    else:
-                        assistant_message["tts_error"] = (
-                            "The tutor replied, but the speech engine did not return an audio file."
+                try:
+
+                    with st.spinner("JARVIS is preparing his voice..."):
+
+                        audio_folder = BASE_DIR / "generated_audio"
+                        audio_folder.mkdir(parents=True, exist_ok=True)
+
+                        audio_filename = (
+                            f"tutor_response_"
+                            f"{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.wav"
                         )
 
+                        audio_path = generate_speech(
+                            speech_text,
+                            output_file=str(audio_folder / audio_filename)
+                        )
+
+                        if audio_path:
+
+                            assistant_message["audio_path"] = str(audio_path)
+
+                        else:
+
+                            assistant_message["tts_error"] = (
+                                "The tutor replied, but the speech engine "
+                                "did not return an audio file."
+                            )
+
                 except Exception as tts_error:
+
                     assistant_message["tts_error"] = (
-                        f"The tutor replied in text, but speech generation failed: {tts_error}"
+                        f"The tutor replied in text, but speech generation "
+                        f"failed: {tts_error}"
                     )
 
             st.session_state.messages.append(assistant_message)
             st.session_state.draft = ""
 
         else:
+
             st.session_state.messages.append({
                 "role": "assistant",
                 "content": (
@@ -1728,6 +2383,7 @@ def send_message():
             })
 
     except Exception as error:
+
         st.session_state.messages.append({
             "role": "assistant",
             "content": f"Tutor error: {error}. Your text is still in the editor.",
@@ -1735,13 +2391,18 @@ def send_message():
         })
 
 
+# --------------------------------------------------
+# STARTER BUTTONS
+# --------------------------------------------------
+
 def use_starter(text):
+
     st.session_state.selected_instruction = text
     st.session_state.draft = text
 
 
 # --------------------------------------------------
-# HUD HELPERS: turn the tutor's reply into card content
+# HUD HELPERS
 # --------------------------------------------------
 
 _SECTIONS = {
@@ -1755,57 +2416,109 @@ _SECTIONS = {
 
 
 def parse_answer(answer):
-    """Split the tutor's reply into its headed sections."""
-    sections, current = {}, None
+
+    sections = {}
+    current = None
+
     for line in str(answer).splitlines():
+
         key = re.sub(r"[*#_`]", "", line).strip().rstrip(":").strip().lower()
+
         if key in _SECTIONS:
+
             current = _SECTIONS[key]
             sections.setdefault(current, [])
+
         elif current:
+
             sections[current].append(line)
-    return {k: "\n".join(v).strip() for k, v in sections.items()}
+
+    return {
+        k: "\n".join(v).strip()
+        for k, v in sections.items()
+    }
 
 
 def plain(text):
-    return re.sub(r"\s+", " ", re.sub(r"[*#_`>]", "", text or "")).strip()
+
+    return re.sub(
+        r"\s+",
+        " ",
+        re.sub(r"[*#_`>]", "", text or "")
+    ).strip()
 
 
 def short(text, limit=170):
+
     text = plain(text)
-    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + "…"
+
+    return (
+        text
+        if len(text) <= limit
+        else text[:limit].rsplit(" ", 1)[0] + "…"
+    )
 
 
 def correction_html(user_text, correction):
-    """'I go → I went' style card: old words in pink, new words in cyan."""
+
     esc = html.escape
+
     if not correction:
         return '<span class="hud-muted">Corrections will appear here.</span>'
 
     fixed = plain(correction)
+
     if user_text and "\n" not in correction.strip() and len(fixed.split()) <= 30:
-        a, b = user_text.split(), fixed.split()
+
+        a = user_text.split()
+        b = fixed.split()
+
         norm = lambda w: re.sub(r"\W+", "", w.lower())
-        sm = difflib.SequenceMatcher(None, [norm(w) for w in a], [norm(w) for w in b])
-        old, new, changed = [], [], False
+
+        sm = difflib.SequenceMatcher(
+            None,
+            [norm(w) for w in a],
+            [norm(w) for w in b]
+        )
+
+        old = []
+        new = []
+        changed = False
+
         for op, i1, i2, j1, j2 in sm.get_opcodes():
+
             if op == "equal":
+
                 old += [esc(w) for w in a[i1:i2]]
                 new += [esc(w) for w in b[j1:j2]]
+
             else:
+
                 changed = True
-                old += [f'<span class="old">{esc(w)}</span>' for w in a[i1:i2]]
-                new += [f'<span class="new">{esc(w)}</span>' for w in b[j1:j2]]
+
+                old += [
+                    f'<span class="old">{esc(w)}</span>'
+                    for w in a[i1:i2]
+                ]
+
+                new += [
+                    f'<span class="new">{esc(w)}</span>'
+                    for w in b[j1:j2]
+                ]
+
         if not changed:
             return "Nice, no corrections needed."
+
         return f'{" ".join(old)} → {" ".join(new)}'
 
     return esc(short(correction, 140))
 
 
 def card(label, body, extra_class=""):
+
     return (
-        f'<div class="hud-card {extra_class}"><div class="hud-label">{label}</div>{body}</div>'
+        f'<div class="hud-card {extra_class}">'
+        f'<div class="hud-label">{label}</div>{body}</div>'
     )
 
 
@@ -1813,12 +2526,22 @@ def card(label, body, extra_class=""):
 # LATEST TUTOR REPLY → HUD DATA
 # --------------------------------------------------
 
-last = next((m for m in reversed(st.session_state.messages) if m["role"] == "assistant"), None)
+last = next(
+    (
+        m for m in reversed(st.session_state.messages)
+        if m["role"] == "assistant"
+    ),
+    None
+)
+
 parsed = parse_answer(last["content"]) if last else {}
 
 if last:
+
     caption = short(parsed.get("answer") or last["content"])
+
 else:
+
     caption = "Hi! Tap the mic or type a message to start."
 
 new_word = parsed.get("new_word")
@@ -1826,54 +2549,109 @@ score = st.session_state.pron_score
 
 
 # --------------------------------------------------
-# TOP ROW: cards | avatar | score
+# TOP ROW: CARDS | AVATAR | SCORE
 # --------------------------------------------------
 
-left, center, right = st.columns([1, 1.7, 1], gap="large")
+left, center, right = st.columns(
+    [1, 1.7, 1],
+    gap="large"
+)
 
 with left:
+
     st.markdown(
-        card("Correction", f'<div class="hud-value">{correction_html(last.get("user_text") if last else None, parsed.get("correction"))}</div>')
-        + card(
+
+        card(
+            "Correction",
+            f'<div class="hud-value">'
+            f'{correction_html(last.get("user_text") if last else None, parsed.get("correction"))}'
+            f'</div>'
+        )
+
+        +
+
+        card(
             "New word",
-            f'<div class="hud-value">{html.escape(short(new_word, 90))}</div>'
+
+            f'<div class="hud-value">'
+            f'{html.escape(short(new_word, 90))}'
+            f'</div>'
+
             if new_word
-            else '<div class="hud-value hud-muted">New words will appear here.</div>',
+
+            else '<div class="hud-value hud-muted">'
+                 'New words will appear here.</div>',
         ),
+
         unsafe_allow_html=True,
     )
 
+
 with center:
+
     audio_file = last.get("audio_path") if last else None
-    msg_id = f"{len(st.session_state.messages)}-{Path(audio_file).stem}" if audio_file else "idle"
-    render_avatar(AVATAR_PATH, audio_path=audio_file, msg_id=msg_id)
-    st.markdown(f'<div class="caption">{html.escape(caption)}</div>', unsafe_allow_html=True)
+
+    msg_id = (
+        f"{len(st.session_state.messages)}-{Path(audio_file).stem}"
+        if audio_file
+        else "idle"
+    )
+
+    render_avatar(
+        AVATAR_PATH,
+        audio_path=audio_file,
+        msg_id=msg_id
+    )
+
+    st.markdown(
+        f'<div class="caption">{html.escape(caption)}</div>',
+        unsafe_allow_html=True
+    )
 
     if last and last.get("tts_error"):
         st.caption(last["tts_error"])
 
+
 with right:
+
     shown = f"{int(score)}%" if score is not None else "—"
+
     width = int(score) if score is not None else 0
+
     st.markdown(
+
         card(
             "Today",
-            f'<div class="num">{shown}</div><div class="sub">Pronunciation score</div>'
-            f'<div class="hud-bar"><div style="width:{width}%"></div></div>',
+
+            f'<div class="num">{shown}</div>'
+            f'<div class="sub">Pronunciation score</div>'
+            f'<div class="hud-bar">'
+            f'<div style="width:{width}%"></div>'
+            f'</div>',
+
             "hud-score",
         ),
+
         unsafe_allow_html=True,
     )
 
 
 # --------------------------------------------------
-# BOTTOM BAR: mic | message | send
+# BOTTOM BAR: MIC | MESSAGE | SEND
 # --------------------------------------------------
 
 with st.container(key="hudbar"):
-    mic_col, text_col, send_col = st.columns([2.2, 5, 1.3], gap="small", vertical_alignment="center")
+
+    mic_col, text_col, send_col = st.columns(
+        [2.2, 5, 1.3],
+        gap="small",
+        vertical_alignment="center"
+    )
+
+    # MICROPHONE
 
     with mic_col:
+
         audio_data = st.audio_input(
             "Tap the mic and speak",
             key="voice_recording",
@@ -1881,36 +2659,55 @@ with st.container(key="hudbar"):
         )
 
         if audio_data is not None:
+
             audio_bytes = audio_data.getvalue()
 
-            # Identify this recording to avoid transcribing it again.
             audio_hash = hashlib.sha256(audio_bytes).hexdigest()
 
             if audio_hash != st.session_state.last_transcribed_audio_hash:
+
                 with st.spinner("Transcribing..."):
+
                     try:
-                        folder = Path("audio_recordings")
+
+                        folder = BASE_DIR / "audio_recordings"
                         folder.mkdir(parents=True, exist_ok=True)
 
-                        filename = datetime.now().strftime("recording_%Y%m%d_%H%M%S_%f.wav")
+                        filename = datetime.now().strftime(
+                            "recording_%Y%m%d_%H%M%S_%f.wav"
+                        )
+
                         rec_path = folder / filename
+
                         rec_path.write_bytes(audio_bytes)
 
                         speech_model = load_speech_model()
-                        transcription = speech_model.transcribe(str(rec_path))
 
-                        # Populate the editable text box.
+                        transcription = speech_model.transcribe(
+                            str(rec_path)
+                        )
+
                         st.session_state.draft = transcription
 
-                        # Mark this recording as processed.
                         st.session_state.last_transcribed_audio_hash = audio_hash
 
-                        st.toast("Transcription completed!", icon="✅")
+                        st.toast(
+                            "Transcription completed!",
+                            icon="✅"
+                        )
 
                     except Exception as error:
-                        st.toast(f"Transcription failed: {error}", icon="⚠️")
+
+                        st.toast(
+                            f"Transcription failed: {error}",
+                            icon="⚠️"
+                        )
+
+
+    # TEXT INPUT
 
     with text_col:
+
         st.text_input(
             "Your message",
             key="draft",
@@ -1918,38 +2715,71 @@ with st.container(key="hudbar"):
             label_visibility="collapsed",
         )
 
+
+    # SEND BUTTON
+
     with send_col:
-        st.button("Send", type="primary", use_container_width=True, on_click=send_message)
+
+        st.button(
+            "Send",
+            type="primary",
+            use_container_width=True,
+            on_click=send_message
+        )
+
+
+    # STARTER BUTTONS
 
     c1, c2, _ = st.columns([1, 1, 2.2])
-    for col, starter in zip((c1, c2), ["Practice small talk", "Correct my grammar"]):
-        col.button(starter, key=f"starter_{starter}", on_click=use_starter, args=(starter,), use_container_width=True)
+
+    for col, starter in zip(
+        (c1, c2),
+        ["Practice small talk", "Correct my grammar"]
+    ):
+
+        col.button(
+            starter,
+            key=f"starter_{starter}",
+            on_click=use_starter,
+            args=(starter,),
+            use_container_width=True
+        )
 
 
 # --------------------------------------------------
-# CONVERSATION HISTORY (kept from the old layout)
+# CONVERSATION HISTORY
 # --------------------------------------------------
 
 with st.expander("Conversation history"):
+
     if not st.session_state.messages:
+
         st.caption("Nothing here yet.")
 
     for message in st.session_state.messages:
+
         with st.chat_message(message["role"]):
+
             st.markdown(message["content"])
 
             audio_path = message.get("audio_path")
+
             if message["role"] == "assistant" and audio_path:
+
                 audio_file_path = Path(audio_path)
+
                 if audio_file_path.is_file():
-                    st.audio(str(audio_file_path), format="audio/mp3")
+
+                    st.audio(
+                        str(audio_file_path),
+                        format="audio/wav"
+                    )
+
                 else:
-                    st.warning("The tutor's audio file is no longer available.")
 
-
-
-
-
+                    st.warning(
+                        "The tutor's audio file is no longer available."
+                    )
 
 
 
