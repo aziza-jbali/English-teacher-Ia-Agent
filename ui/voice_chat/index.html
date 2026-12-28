@@ -1,0 +1,111 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin:0; font-family:"Source Sans Pro",sans-serif; }
+  button { width:100%; height:52px; border-radius:99px; cursor:pointer; font-size:15px;
+           font-weight:600; color:#d9f7ff; background:#0c1f2b; border:1px solid rgba(34,211,238,.45); }
+  button.listening { border-color:#22d3ee; box-shadow:inset 0 0 12px rgba(34,211,238,.45); }
+  button.hearing { background:#0e4a5c; border-color:#22d3ee; }
+  button.waiting { color:#829bad; }
+</style>
+<button id="talk"></button>
+<script>
+  // Hands-free conversation: listen, detect the end of a sentence, send it to
+  // Python, stay silent while JARVIS answers, then listen again.
+  const RATE = 16000, FRAME = 1024;
+  const SILENCE_MS = 1500;   // pause that ends a sentence; raise it for slower speakers
+  const MIN_SPEECH_MS = 300, MAX_SPEECH_MS = 30000, PRE_ROLL = 5;
+  const MS = FRAME / RATE * 1000;
+
+  const button = document.getElementById("talk");
+  const channel = new BroadcastChannel("jarvis-voice");   // the avatar says when it speaks
+  const LABELS = { off:"🎙️ Talk to JARVIS", listening:"🟢 Listening… (tap to stop)",
+                   hearing:"🗣️ I hear you…", waiting:"💬 JARVIS is answering…" };
+  let state = "off", turn = null, context, stream, frames = [], speech = 0, silence = 0, noise = 0.005;
+
+  const post = (type, data) =>
+    window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, "*");
+
+  function set(next) {
+    state = next;
+    button.className = next;
+    button.textContent = LABELS[next];
+    if (next !== "hearing") { frames = []; speech = silence = 0; }
+  }
+
+  function send() {
+    const pcm = new Int16Array(frames.length * FRAME);
+    frames.forEach((f, i) => f.forEach((v, j) =>
+      pcm[i * FRAME + j] = Math.max(-1, Math.min(1, v)) * 32767));
+    const bytes = new Uint8Array(pcm.buffer);
+    let text = "";
+    for (let i = 0; i < bytes.length; i += 8192)
+      text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    set("waiting");
+    post("streamlit:setComponentValue",
+         { value: { id: Date.now(), audio: btoa(text) }, dataType: "json" });
+  }
+
+  function onAudio(event) {
+    if (state !== "listening" && state !== "hearing") return;
+    const data = new Float32Array(event.inputBuffer.getChannelData(0));
+    const level = Math.sqrt(data.reduce((sum, v) => sum + v * v, 0) / data.length);
+    const loud = level > Math.max(0.012, noise * 3);
+    frames.push(data);
+
+    if (state === "listening") {
+      if (!loud) {
+        noise = noise * 0.95 + level * 0.05;
+        speech = 0;
+        frames = frames.slice(-PRE_ROLL);
+      } else if ((speech += MS) >= 120) { silence = 0; set("hearing"); }
+      return;
+    }
+    if (loud) { speech += MS; silence = 0; } else silence += MS;
+    if (silence >= SILENCE_MS || frames.length * MS >= MAX_SPEECH_MS)
+      speech >= MIN_SPEECH_MS ? send() : set("listening");
+  }
+
+  function stop() {
+    stream?.getTracks().forEach(t => t.stop());
+    context?.close();
+    stream = context = null;
+    set("off");
+  }
+
+  button.onclick = async () => {
+    if (state !== "off") return stop();
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      context = new AudioContext({ sampleRate: RATE });
+      const node = context.createScriptProcessor(FRAME, 1, 1);
+      node.onaudioprocess = onAudio;
+      context.createMediaStreamSource(stream).connect(node);
+      node.connect(context.destination);
+      set("listening");
+    } catch (error) {
+      stop();
+      button.textContent = "⚠️ Allow the microphone, then tap";
+    }
+  };
+
+  channel.onmessage = ({ data }) => {
+    if (state === "off") return;
+    if (data === "speaking") set("waiting");
+    else if (state === "waiting") setTimeout(() => state === "waiting" && set("listening"), 400);
+  };
+
+  window.addEventListener("message", ({ data }) => {
+    if (data.type !== "streamlit:render") return;
+    const args = data.args;
+    // A finished turn without speech (an error, or nothing understood): listen again.
+    if (turn !== null && args.turn !== turn && !args.speech_coming && state === "waiting")
+      set("listening");
+    turn = args.turn;
+  });
+
+  set("off");
+  post("streamlit:componentReady", { apiVersion: 1 });
+  post("streamlit:setFrameHeight", { height: 56 });
+</script>
