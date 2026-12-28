@@ -55,3 +55,10 @@ __pycache__/
 
 # Temporary files
 *.tmp
+# Database (your personal learning history)
+*.db
+*.sqlite3
+
+# Lesson files
+*.pdf
+lessons/
