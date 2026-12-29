@@ -21,7 +21,7 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 
 | Check | Result |
 |---|---|
-| Page test in Chrome with fake AI replies (2026-12-29) | 18 of 18 pass: reply, voice, ring with voice and simulated microphone, speed, new word, lesson, resend after an error |
+| Page test in Chrome with fake AI replies (2026-12-29) | 32 of 32 pass, including a whole conversation without a click, the menu, mood colour, correction line, lesson and resend after an error |
 | Slow / Normal / Fast voice | all pass: about 112 / 126 / 161 words per minute |
 | `test_memory`, `test_memory_full`, `test_vocabulary_timeline`, `test_lessons` (2026-12-29) | all pass |
 | Old and new code compared after the restructure | 55 AI requests and 17 replies identical |
@@ -40,7 +40,7 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 | `jarvis/tutor.py` | One turn: `respond()`; terminal version: `main()` |
 | `jarvis/prompts.py` | Tutor personality, level and reply format; analysis prompt |
 | `jarvis/llm.py` | Groq (replies, with a backup model) and Gemini (background JSON jobs) |
-| `jarvis/speech.py` | Groq Whisper with local fallback; Piper voice; `LENGTH_SCALE`, `SENTENCE_PAUSE` |
+| `jarvis/speech.py` | Groq Whisper with local fallback; Kokoro voice with Piper fallback; `KOKORO_SPEED`, `SENTENCE_PAUSE` |
 | `jarvis/topics.py`, `reviews.py`, `learning.py`, `state.py` | Context, spaced reviews, background saving, saved state |
 | `jarvis/lessons.py`, `lesson_reader.py`, `lesson_store.py` | Current lesson for the tutor, reading and extraction, MongoDB file storage |
 | `jarvis/memory.py` | Database schema and learner data |
@@ -77,7 +77,12 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 - The "New word" card shows the newest word saved in the session, a few seconds after the reply.
 - Resending the same message after an error no longer stores it twice.
 - Removed the pronunciation score card: nothing ever measured pronunciation. "New word" took its place.
-- New design, chosen by the user from a reference picture: a HUD ring replaces the man in the videos. It moves with JARVIS's real voice and with the learner's microphone. Voice speed is now three buttons under "New word". `assets/idle.mp4` and `talking.mp4` are no longer used but were kept.
+- New design, chosen by the user from a reference picture: a HUD ring replaces the man in the videos. It moves with JARVIS's real voice and with the learner's microphone. `assets/idle.mp4` and `talking.mp4` are no longer used but were kept.
+- The page shows only the ring, JARVIS's sentence, a one-line correction and the microphone button. Everything else is in the Menu.
+- The microphone starts when the page opens, and is off while a window from the menu is open. **All speech near the microphone goes to Groq while the page is open.**
+- Sentiment: the tutor model reports the learner's mood from the words, not from the tone of voice. It changes the ring's colour and the speaking pace. Checked with real AI on 5 messages.
+- Joking mode in the menu: Off, Some or Lots. Serious subjects never get jokes.
+- New voice, Kokoro, with Piper as the fallback. **The code is in place, but Kokoro has not been run yet:** its files were still downloading. Run `python -m scripts.download_voice`, then check the pace (`KOKORO_SPEED`) and the delay before he speaks.
 - The avatar uses `st.iframe` instead of the deprecated `st.components.v1.html`.
 
 ## 5) Unsuccessful attempts
@@ -87,13 +92,13 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 | Record button | The learner wanted direct conversation | Hands-free component |
 | Local Whisper `tiny` as the main recogniser | Misheard "since and for" | Groq `whisper-large-v3-turbo`; `tiny` is only the fallback |
 | Waiting for Gemini's topic result | One call took 53.5 s | 4-second limit in Python. An HTTP timeout alone would not work, because retries extend it |
-| Making the voice faster (`LENGTH_SCALE` 1.0) | Already about 215 words per minute at 1.2, too fast for a beginner | `LENGTH_SCALE` 1.6 with 0.6 s pauses |
+| Making the voice faster (`LENGTH_SCALE` 1.0) | Already about 215 words per minute at 1.2, too fast for a beginner | `LENGTH_SCALE` 1.6 with 0.6 s pauses (now 1.78, because Normal playback is no longer slowed down) |
 | "Drop the jokes if the learner is sad" as one rule among others | The backup model still joked about surgery | A "FIRST CHECK" rule at the top of PERSONALITY |
 | Several real AI tests at once | Groq's free per-minute limit (error 429) sent replies to the backup model | Space the calls about 20 s apart |
 
 ## 6) Next steps
 
-1. **Listen to the new pace** with the learner. Adjust `LENGTH_SCALE` and `SENTENCE_PAUSE` if it sounds unnatural.
+1. **Listen to the new pace** with the learner. Adjust `KOKORO_SPEED` and `SENTENCE_PAUSE` if it sounds unnatural.
 2. **Try one real lesson** and check the words Gemini picks.
 3. **Agree on the structure with aziza** before merging `restructure` into `main`. Almost every source file moved, so changes to the old `tutor.py` or `memory.py` will conflict.
 4. **Privacy:** `learner_memory.db` and its old copies are in the git history with real conversations. Deleting files does not remove them from the history. The repository owner must make it private or clean the history.

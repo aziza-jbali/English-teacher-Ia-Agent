@@ -83,6 +83,23 @@ def set_active_review_id(review_id):
     set_state_value("active_review_id", value)
 
 
+def get_joke_mode():
+    return get_state_value("joke_mode", "Some")
+
+
+def set_joke_mode(mode):
+    set_state_value("joke_mode", mode)
+
+
+def get_mood():
+    """How the learner felt in the latest message."""
+    return get_state_value("mood", "neutral")
+
+
+def set_mood(mood):
+    set_state_value("mood", mood)
+
+
 def is_review_session_active():
     return get_state_value("review_session_active", "0") == "1"
 

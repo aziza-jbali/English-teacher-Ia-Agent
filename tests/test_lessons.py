@@ -10,7 +10,7 @@ Uses a temporary database and fake AI replies. No network, no real data.
 import tempfile
 from pathlib import Path
 
-from jarvis import lesson_reader, lessons, memory, topics, tutor
+from jarvis import lesson_reader, lessons, memory, state, topics, tutor
 
 
 def check(condition, message):
@@ -102,6 +102,22 @@ def main():
         check(count("I like tea") == 1, "A resent message is stored once")
         tutor.respond("I like tea", session)
         check(count("I like tea") == 2, "Repeating an answered message stores it again")
+
+        print("\n=== Mood and jokes ===")
+        for line, mood in (("Mood: sad", "sad"), ("**Mood:** Happy", "happy"),
+                           ("Mood: confused", "neutral"), ("", "neutral")):
+            tutor.generate_tutor_response = lambda messages: f"{REPLY}\n\n{line}"
+            answer = tutor.respond(f"Hello {line}", session)
+            check("mood" not in answer.lower() and state.get_mood() == mood,
+                  f"{line or 'No mood line'!r} is hidden and read as {mood}")
+        tutor.generate_tutor_response = reply
+        for mode, text in (("Off", "JOKING MODE: OFF"), ("Lots", "JOKING MODE: LOTS")):
+            state.set_joke_mode(mode)
+            tutor.respond(f"Hi {mode}", session)
+            check(text in prompts[-1][0]["content"], f"Joking mode {mode} reaches the tutor")
+        state.set_joke_mode("Some")
+        tutor.respond("Hi some", session)
+        check("JOKING MODE" not in prompts[-1][0]["content"], "Some keeps the normal tone")
 
         print("\n=== New word ===")
         check(memory.get_latest_session_word(session) is None,

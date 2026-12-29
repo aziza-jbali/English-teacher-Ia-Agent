@@ -126,6 +126,18 @@ def correction_html(user_text, correction):
     return esc(short(correction, 140))
 
 
+def correction_line(user_text, correction):
+    """The correction as one short line, or "" when there is nothing to correct."""
+    lines = [line.strip().lstrip("-•* ") for line in (correction or "").splitlines()]
+    first = next((line for line in lines if line), "")
+
+    if not first:
+        return ""
+
+    line = correction_html(user_text, first)
+    return "" if line == "Nice, no corrections needed." else line
+
+
 def card(label, body, extra_class=""):
     return (
         f'<div class="hud-card {extra_class}">'

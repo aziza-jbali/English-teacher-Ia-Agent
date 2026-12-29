@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A single-user English tutor with an Arabic-speaking learner in mind: a Streamlit UI with speech in (Whisper), speech out (Piper "JARVIS" voice) and a HUD ring that moves with the voice, backed by long-term learner memory in SQLite (mistakes, vocabulary, topics, spaced reviews). Python 3.11.
+A single-user English tutor with an Arabic-speaking learner in mind: a Streamlit UI with speech in (Whisper), speech out (Kokoro, a natural British voice) and a HUD ring that moves with the voice, backed by long-term learner memory in SQLite (mistakes, vocabulary, topics, spaced reviews). Python 3.11.
 
 ## Layout
 
@@ -38,6 +38,7 @@ Run everything from the project root:
 ```bash
 streamlit run app.py                      # the app
 python -m jarvis.tutor                    # same tutor in the terminal, no voice
+python -m scripts.download_voice          # the natural voice, about 350 MB, once
 python -m scripts.generate_embeddings     # backfill missing vocabulary embeddings (calls Gemini, writes the real DB)
 ```
 
@@ -62,7 +63,7 @@ To test turns without real AI calls, replace `llm._gemini` and `llm._groq`: ever
 
 ## Architecture
 
-`app.py` (UI) → `tutor.respond(message, session_id)` (one turn) → `memory.py` (all learner data) → `learner_memory.db`. `app.py` shows the text first; at the very end of the page, `add_voice` calls `speech.generate_speech` and `app.py` refills the avatar slot, so keep that step last. `ui/avatar.py` puts it in `hud_ring.html`, which plays it and draws the ring. The pace is for a beginner (about 125 words per minute): `LENGTH_SCALE` and `SENTENCE_PAUSE` in `speech.py` shape the voice, and `VOICE_SPEEDS` in `app.py` sets the playback rate.
+`app.py` (UI) → `tutor.respond(message, session_id)` (one turn) → `memory.py` (all learner data) → `learner_memory.db`. `app.py` shows the text first; at the very end of the page, `add_voice` calls `speech.generate_speech` and `app.py` refills the avatar slot, so keep that step last. `ui/avatar.py` puts it in `hud_ring.html`, which plays it and draws the ring. The pace is for a beginner (about 125 words per minute): `KOKORO_SPEED` and `SENTENCE_PAUSE` in `speech.py` shape the voice, and `VOICE_SPEEDS` in `app.py` sets the playback rate.
 
 ### Two LLM providers
 
@@ -96,6 +97,18 @@ State is stored in the `tutor_state` key/value table (`active_review_id`, `revie
 
 It must not listen while JARVIS speaks. The avatar iframe announces `speaking`/`done` on the `jarvis-voice` BroadcastChannel; a turn that ends without speech resumes listening through a changed `turn` argument. Any new way of ending a turn has to trigger one of the two, or the component stays stuck on "answering".
 
+### The page
+
+Only the ring, JARVIS's sentence, a one-line correction (when there is one) and the microphone button are on the page. Everything else is in the `Menu` popover, and mistakes, progress, lessons and history open as dialogs. The microphone starts by itself when the page opens. While a dialog is open, `app.py` passes `paused` to `voice_chat`, which turns the microphone off; otherwise a spoken turn would rerun the page and close the dialog. An element key can be used only once per run, and the ring is drawn twice per reply, so its keyed container is in `app.py`, not in `render_avatar`.
+
+### Voices
+
+`speech.generate_speech` uses Kokoro. Its files are in `~/.cache/jarvis/kokoro`, outside the project, because they are too large for git and the backup. If they are missing or fail, it uses Piper (`models/jarvis`).
+
+### Mood and joking mode
+
+The tutor model ends each reply with `Mood: ...` about the learner's latest message. `tutor.split_mood` removes that line before the reply is saved, and stores the mood in `tutor_state`. It sets the ring's colour (`MOOD_COLORS`) and the speaking pace (`MOOD_SPEED`). The joking mode (`JOKE_MODES` in `prompts.py`) is also stored there; "FIRST CHECK" in the prompt must keep winning over it.
+
 ### The JARVIS ring
 
 `ui/hud_ring.html` is plain canvas code; `avatar.py` fills in `__AUDIO__` and `__SPEED__`. While JARVIS speaks it draws the samples around `voice.currentTime`. It decodes them separately and never routes the sound through an AudioContext, because a blocked context would silence him. While the learner speaks, `voice_chat` sends its state and microphone level on a second channel, `jarvis-mic`. Keep that apart from `jarvis-voice`, where any message other than `speaking` counts as `done`.
@@ -106,7 +119,7 @@ The three headings required by `SYSTEM_PROMPT` (`English correction:`, `Why / Mo
 
 ### Lessons
 
-In the "What I’ve Learned" dialog, an uploaded file is stored in MongoDB GridFS (`lesson_store.save_file`). "Teach JARVIS" then works on a file or pasted text, with or without MongoDB: `lessons.learn_lesson` makes one Gemini call (`lesson_reader.extract_items`) and keeps at most 10 words and 2 grammar points as JSON in `tutor_state` (`current_lesson`). There is one current lesson; a new one replaces it. `build_lesson_context` adds it to the system prompt on normal turns, so keep it short. The words also go to `vocabulary_items` with source `Lesson`, through the background executor.
+In the "My lessons" dialog, an uploaded file is stored in MongoDB GridFS (`lesson_store.save_file`). "Teach JARVIS" then works on a file or pasted text, with or without MongoDB: `lessons.learn_lesson` makes one Gemini call (`lesson_reader.extract_items`) and keeps at most 10 words and 2 grammar points as JSON in `tutor_state` (`current_lesson`). There is one current lesson; a new one replaces it. `build_lesson_context` adds it to the system prompt on normal turns, so keep it short. The words also go to `vocabulary_items` with source `Lesson`, through the background executor.
 
 ### The "New word" card
 

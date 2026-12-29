@@ -1,4 +1,4 @@
-"""Speech in (Groq Whisper, local Whisper as backup) and speech out (Piper)."""
+"""Speech in (Groq Whisper, local Whisper as backup) and speech out (Kokoro, Piper as backup)."""
 import io
 import wave
 from functools import lru_cache
@@ -10,12 +10,25 @@ import numpy as np
 SAMPLE_RATE = 16000
 GROQ_SPEECH_MODEL = "whisper-large-v3-turbo"
 
+# Kokoro: the natural voice. Its files are large, so they live outside the project.
+# Download them once: python -m scripts.download_voice
+KOKORO_FOLDER = Path.home() / ".cache" / "jarvis" / "kokoro"
+KOKORO_MODEL = KOKORO_FOLDER / "kokoro-v1.0.onnx"
+KOKORO_VOICES = KOKORO_FOLDER / "voices-v1.0.bin"
+# British men: bm_george, bm_fable, bm_lewis, bm_daniel.
+KOKORO_VOICE = "bm_george"
+# A calm, human pace for a beginner (lower = slower).
+KOKORO_SPEED = 0.8
+# Slower and gentler when the learner is sad, a little livelier when happy.
+MOOD_SPEED = {"sad": 0.92, "worried": 0.94, "angry": 0.95, "happy": 1.05}
+
+# Piper: the older, more robotic voice, used if Kokoro is missing or fails.
 MODEL_PATH = (
     Path(__file__).parent.parent / "models" / "jarvis" / "en_GB-jarvis-high.onnx"
 )
-# A calm, human pace for a beginner: slower words (higher = slower) and a pause,
-# in seconds, between sentences.
-LENGTH_SCALE = 1.6
+LENGTH_SCALE = 1.78  # higher = slower
+
+# Seconds of silence between sentences, for both voices.
 SENTENCE_PAUSE = 0.6
 
 _voice_lock = Lock()
@@ -30,6 +43,13 @@ def _load_whisper():
 
     print("Loading the local Whisper model...")
     return whisper.load_model("tiny")
+
+
+@lru_cache(maxsize=1)
+def _load_kokoro():
+    from kokoro_onnx import Kokoro
+
+    return Kokoro(str(KOKORO_MODEL), str(KOKORO_VOICES))
 
 
 @lru_cache(maxsize=1)
@@ -74,19 +94,28 @@ def transcribe(pcm):
     return _load_whisper().transcribe(samples, fp16=False)["text"].strip()
 
 
-def generate_speech(text, output_file):
-    """Speak the text in JARVIS's voice and return the WAV file's path."""
+def _speak_with_kokoro(text, output_path, mood):
+    samples, rate = _load_kokoro().create(
+        text,
+        voice=KOKORO_VOICE,
+        speed=KOKORO_SPEED * MOOD_SPEED.get(mood, 1.0),
+        lang="en-gb",
+        sentence_pause=SENTENCE_PAUSE,
+    )
 
+    with wave.open(str(output_path), "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(rate)
+        wav_file.writeframes(
+            (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes()
+        )
+
+
+def _speak_with_piper(text, output_path):
     from piper import SynthesisConfig
 
-    if not text or not text.strip():
-        raise ValueError("Speech text cannot be empty.")
-
-    output_path = Path(output_file)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # The voice stays loaded between replies and is shared by all sessions.
-    with _voice_lock, wave.open(str(output_path), "wb") as wav_file:
+    with wave.open(str(output_path), "wb") as wav_file:
         lines = [line.strip() for line in text.splitlines() if line.strip()]
 
         # Line by line, so a heading or question gets its own pause.
@@ -103,5 +132,27 @@ def generate_speech(text, output_file):
                 ),
                 set_wav_format=index == 0,
             )
+
+
+def generate_speech(text, output_file, mood="neutral"):
+    """Speak the text in JARVIS's voice and return the WAV file's path."""
+
+    if not text or not text.strip():
+        raise ValueError("Speech text cannot be empty.")
+
+    output_path = Path(output_file)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # The voice stays loaded between replies and is shared by all sessions.
+    with _voice_lock:
+        try:
+            if not (KOKORO_MODEL.is_file() and KOKORO_VOICES.is_file()):
+                raise FileNotFoundError(
+                    "voice files missing, run: python -m scripts.download_voice"
+                )
+            _speak_with_kokoro(text, output_path, mood)
+        except Exception as error:
+            print(f"[Speech] Kokoro failed, using Piper: {error}")
+            _speak_with_piper(text, output_path)
 
     return str(output_path.resolve())

@@ -1,7 +1,8 @@
 <!doctype html>
 <meta charset="utf-8">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;600&display=swap" media="print" onload="this.media='all'">
 <style>
+  html, body { overflow:hidden; }
   body { margin:0; font-family:Saira,system-ui,sans-serif; }
   button { width:100%; height:52px; border-radius:4px; cursor:pointer; font:inherit; font-size:16px;
            font-weight:600; color:#c9f4f6; background:#0b2a40; border:1px solid rgba(110,214,226,.5); }
@@ -77,8 +78,11 @@
     set("off");
   }
 
-  button.onclick = async () => {
-    if (state !== "off") return stop();
+  let starting = false, resume = false;
+
+  async function start() {
+    if (starting || state !== "off") return;
+    starting = true;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -88,10 +92,21 @@
       context.createMediaStreamSource(stream).connect(node);
       node.connect(context.destination);
       set("listening");
+      // Without any click, a browser may hold the audio back until the first one.
+      context.resume();
+      setTimeout(() => {
+        if (context?.state === "suspended") button.textContent = "Tap here once to start";
+      }, 800);
     } catch (error) {
       stop();
-      button.textContent = "⚠️ Allow the microphone, then tap";
+      button.textContent = "Allow the microphone, then tap";
     }
+    starting = false;
+  }
+
+  button.onclick = () => {
+    if (context?.state === "suspended") { context.resume(); return set("listening"); }
+    state === "off" ? start() : stop();
   };
 
   micChannel.onmessage = ({ data }) => { if (data.ask) micChannel.postMessage({ state }); };
@@ -105,6 +120,9 @@
   window.addEventListener("message", ({ data }) => {
     if (data.type !== "streamlit:render") return;
     const args = data.args;
+    // A window from the menu is open: microphone off, and on again afterwards.
+    if (args.paused) { if (state !== "off") { resume = true; stop(); } }
+    else if (resume) { resume = false; start(); }
     // A finished turn without speech (an error, or nothing understood): listen again.
     if (turn !== null && args.turn !== turn && !args.speech_coming && state === "waiting")
       set("listening");
@@ -114,4 +132,8 @@
   set("off");
   post("streamlit:componentReady", { apiVersion: 1 });
   post("streamlit:setFrameHeight", { height: 52 });
+
+  // Start the conversation when the page opens, but never in a hidden tab.
+  if (document.visibilityState === "visible") start();
+  else document.addEventListener("visibilitychange", start, { once: true });
 </script>

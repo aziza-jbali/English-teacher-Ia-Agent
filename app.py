@@ -9,11 +9,14 @@ import streamlit.components.v1 as components
 
 from jarvis import lessons, memory, tutor
 from jarvis.lesson_reader import read_upload
+from jarvis.prompts import JOKE_MODES
 from jarvis.speech import generate_speech, transcribe
+from jarvis.state import get_joke_mode, get_mood, set_joke_mode
 from ui.avatar import render_avatar
 from ui.reply import (
     card,
     correction_html,
+    correction_line,
     parse_answer,
     plain,
     prepare_speech_text,
@@ -57,14 +60,15 @@ for key, default in {
 
 if "tutor_session_id" not in st.session_state:
     st.session_state.tutor_session_id = tutor.initialize_tutor_session()
+    st.session_state.jokes = get_joke_mode()
 
 
 # --------------------------------------------------
 # JARVIS VOICE
 # --------------------------------------------------
 
-# Playback speed: about 110, 125 and 160 words per minute.
-VOICE_SPEEDS = {"Slow": 0.8, "Normal": 0.9, "Fast": 1.15}
+# Playback speed. Normal is 1, so the voice is not stretched and sounds natural.
+VOICE_SPEEDS = {"Slow": 0.88, "Normal": 1.0, "Fast": 1.25}
 
 
 # Seconds between checks for a newly saved word.
@@ -83,7 +87,9 @@ def add_voice(message):
 
         message["audio_path"] = str(
             generate_speech(
-                message["speech_text"], output_file=str(audio_folder / audio_filename)
+                message["speech_text"],
+                output_file=str(audio_folder / audio_filename),
+                mood=message.get("mood", "neutral"),
             )
         )
 
@@ -121,6 +127,7 @@ def send_message():
                 "audio_path": None,
                 "tts_error": None,
                 "user_text": text,
+                "mood": get_mood(),
                 # Spoken at the end of the page, after the text is visible.
                 "speech_text": prepare_speech_text(answer),
             }
@@ -189,11 +196,11 @@ parsed = parse_answer(last["content"]) if last else {}
 if last:
     caption = short(parsed.get("answer") or last["content"])
 else:
-    caption = "Hi! Tap Talk to JARVIS, or type a message."
+    caption = "Hi! I'm listening. Just start talking."
 
 
 # --------------------------------------------------
-# TOP ROW: CORRECTION | AVATAR | NEW WORD + VOICE SPEED
+# MENU CONTENT
 # --------------------------------------------------
 
 
@@ -215,114 +222,111 @@ def new_word_card():
     st.markdown(card("New word", body), unsafe_allow_html=True)
 
 
-left, center, right = st.columns([1, 2.1, 1], gap="medium")
-
-with left:
-    st.markdown(
-        card(
-            "Correction",
-            f'<div class="hud-value">'
-            f"{correction_html(last.get('user_text') if last else None, parsed.get('correction'))}"
-            f"</div>",
-        ),
-        unsafe_allow_html=True,
-    )
-
-
-with center:
-    # Filled again at the end of the page when the voice is ready.
-    avatar_slot = st.empty()
-
-    with avatar_slot.container():
-        render_avatar(
-            last.get("audio_path") if last else None,
-            VOICE_SPEEDS[st.session_state.voice_speed],
-        )
-
-    st.markdown(
-        f'<div class="caption">{html.escape(caption)}</div>', unsafe_allow_html=True
-    )
-
-    voice_slot = st.empty()
-
-    if last and last.get("tts_error"):
-        voice_slot.caption(last["tts_error"])
-
-
-with right:
-    new_word_card()
-
-    with st.container(key="speedcard"):
-        # Changing the speed plays the latest reply again at the new speed.
-        st.radio("Voice speed", list(VOICE_SPEEDS), key="voice_speed", horizontal=True)
-
-
-# --------------------------------------------------
-# BOTTOM BAR: TALK | MESSAGE | SEND
-# --------------------------------------------------
-
-with st.container(key="hudbar"):
-    mic_col, text_col, send_col = st.columns(
-        [2.2, 5, 1.3], gap="small", vertical_alignment="center"
-    )
-
-    # HANDS-FREE CONVERSATION
-    with mic_col:
-        voice_chat(
-            turn=st.session_state.turn,
-            speech_coming=bool(last and last.get("speech_text")),
-            key="voice_chat",
-            on_change=on_voice,
-        )
-
-    # TEXT INPUT
-    with text_col:
-        st.text_input(
-            "Your message",
-            key="draft",
-            placeholder="Edit your words, then send...",
-            label_visibility="collapsed",
-        )
-
-    # SEND BUTTON
-    with send_col:
-        st.button(
-            "Send", type="primary", use_container_width=True, on_click=send_message
-        )
-
-
-# --------------------------------------------------
-# SIX LEARNING CARDS
-# --------------------------------------------------
-
-# title, description, button, icon, message sent to the tutor or panel to open
-TILES = [
-    ("Daily Conversation", "Practise real English and get corrections.",
-     "Start chat", "chat", "Let's practise a daily conversation. Ask me a question."),
-    ("What I’ve Learned", "Your lessons, new words and notes.",
-     "View knowledge", "menu_book", "knowledge"),
-    ("Grammar Academy", "One grammar point with a short exercise.",
-     "Learn grammar", "school", "Teach me one grammar point with examples and a short exercise."),
-    ("Writing Workshop", "Write a little and get it corrected.",
-     "Start writing", "edit", "Give me a short writing topic, then correct what I write."),
-    ("My Mistakes", "Look at your saved mistakes again.",
-     "Review mistakes", "replay", "mistakes"),
-    ("My Progress", "See how much you have done.",
-     "View report", "monitoring", "progress"),
+# title, icon, message sent to the tutor or window to open
+ACTIVITIES = [
+    ("Daily conversation", "chat", "Let's practise a daily conversation. Ask me a question."),
+    ("Grammar", "school", "Teach me one grammar point with examples and a short exercise."),
+    ("Writing", "edit", "Give me a short writing topic, then correct what I write."),
+    ("My lessons", "menu_book", "knowledge"),
+    ("My mistakes", "replay", "mistakes"),
+    ("My progress", "monitoring", "progress"),
+    ("Conversation history", "history", "history"),
 ]
+WINDOWS = ("knowledge", "mistakes", "progress", "history")
 
 
-def open_tile(action):
-    if action == "knowledge":
-        st.session_state.panel = None
-        st.session_state.open_knowledge = True
-    elif action in ("mistakes", "progress"):
-        st.session_state.panel = None if st.session_state.get("panel") == action else action
+def choose_activity(action):
+    st.session_state.menu = False
+
+    if action in WINDOWS:
+        st.session_state.window = action
     else:
-        st.session_state.panel = None
         st.session_state.draft = action
         send_message()
 
+
+def send_from_menu():
+    st.session_state.menu = False
+    send_message()
+
+
+# The window to open in this run, if any. The microphone is off while it is open.
+window = st.session_state.pop("window", None)
+
+
+# --------------------------------------------------
+# NAVBAR: EVERYTHING EXCEPT THE CONVERSATION
+# --------------------------------------------------
+
+with st.container(key="navbar"):
+    with st.popover("Menu", icon=":material/menu:", key="menu", on_change="rerun"):
+        st.text_input("Type a message", key="draft", placeholder="Write in English...")
+        st.button("Send", type="primary", use_container_width=True,
+                  on_click=send_from_menu)
+
+        for title, icon, action in ACTIVITIES:
+            st.button(title, icon=f":material/{icon}:", key=f"activity_{icon}",
+                      on_click=choose_activity, args=(action,), use_container_width=True)
+
+        st.markdown(
+            card(
+                "Correction",
+                f'<div class="hud-value">'
+                f"{correction_html(last.get('user_text') if last else None, parsed.get('correction'))}"
+                f"</div>",
+            ),
+            unsafe_allow_html=True,
+        )
+        new_word_card()
+
+        with st.container(key="speedcard"):
+            # Changing the speed plays the latest reply again at the new speed.
+            st.radio("Voice speed", list(VOICE_SPEEDS), key="voice_speed", horizontal=True)
+            st.radio("Jokes", list(JOKE_MODES), key="jokes", horizontal=True,
+                     on_change=lambda: set_joke_mode(st.session_state.jokes))
+
+
+# --------------------------------------------------
+# THE CONVERSATION: ONLY JARVIS, HIS SENTENCE AND THE MICROPHONE
+# --------------------------------------------------
+
+# Filled again at the end of the page when the voice is ready. The key is
+# for styles.css; it is here because a key can be used only once per run.
+with st.container(key="ring"):
+    avatar_slot = st.empty()
+
+with avatar_slot.container():
+    render_avatar(
+        last.get("audio_path") if last else None,
+        VOICE_SPEEDS[st.session_state.voice_speed],
+        last.get("mood", "neutral") if last else "neutral",
+    )
+
+st.markdown(f'<div class="caption">{html.escape(caption)}</div>', unsafe_allow_html=True)
+
+fix = correction_line(last.get("user_text"), parsed.get("correction")) if last else ""
+
+if fix:
+    st.markdown(f'<div class="fix hud-value">{fix}</div>', unsafe_allow_html=True)
+
+voice_slot = st.empty()
+
+if last and last.get("tts_error"):
+    voice_slot.caption(last["tts_error"])
+
+with st.container(key="talkbar"):
+    voice_chat(
+        turn=st.session_state.turn,
+        speech_coming=bool(last and last.get("speech_text")),
+        paused=window is not None,
+        key="voice_chat",
+        on_change=on_voice,
+    )
+
+
+# --------------------------------------------------
+# WINDOWS OPENED FROM THE MENU
+# --------------------------------------------------
 
 def session_notes():
     replies = [m for m in st.session_state.messages
@@ -343,18 +347,6 @@ def session_notes():
     return replies, words, tips, mistakes
 
 
-for row in range(2):
-    for col, i in zip(st.columns(3, gap="medium"), range(row * 3, row * 3 + 3)):
-        title, text, label, icon, action = TILES[i]
-        with col, st.container(key=f"tile_{i}"):
-            st.markdown(
-                f'<div class="tile-title">{title}</div><div class="tile-text">{text}</div>',
-                unsafe_allow_html=True,
-            )
-            st.button(label, icon=f":material/{icon}:", key=f"tile_button_{i}",
-                      on_click=open_tile, args=(action,), use_container_width=True)
-
-
 def teach_lesson(text, title):
     """Give the lesson to the tutor and show the result."""
     try:
@@ -371,7 +363,8 @@ def teach_lesson(text, title):
         st.error(f"Could not read the lesson: {error}")
 
 
-@st.dialog("What I’ve Learned", width="large")
+# on_dismiss="rerun" turns the microphone on again when a window is closed.
+@st.dialog("My lessons", width="large", on_dismiss="rerun")
 def knowledge_dialog():
     file = st.file_uploader("Upload your lesson (PDF, DOCX or TXT)",
                             type=["pdf", "docx", "txt"], key="knowledge_file")
@@ -420,42 +413,35 @@ def knowledge_dialog():
             st.text("• " + item)
 
 
-if st.session_state.pop("open_knowledge", False):
-    knowledge_dialog()
+@st.dialog("My mistakes", width="large", on_dismiss="rerun")
+def mistakes_dialog():
+    # Saved mistakes from every session, newest first.
+    saved = memory.get_mistakes()
+    if not saved:
+        st.write("No mistakes recorded yet.")
+    for _, wrong, right, *_ in reversed(saved[-20:]):
+        st.text(f"You: {wrong}\nBetter: {right}")
 
-panel = st.session_state.get("panel")
 
-if panel:
+@st.dialog("My progress", width="large", on_dismiss="rerun")
+def progress_dialog():
     replies, words, tips, mistakes = session_notes()
-    with st.container(border=True):
-        if panel == "mistakes":
-            st.subheader("My Mistakes")
-            # Saved mistakes from every session, newest first.
-            saved = memory.get_mistakes()
-            if not saved:
-                st.write("No mistakes recorded yet.")
-            for _, wrong, right, *_ in reversed(saved[-20:]):
-                st.text(f"You: {wrong}\nBetter: {right}")
-        else:
-            st.subheader("My Progress")
-            a, b, c = st.columns(3)
-            a.metric("Messages", len(replies))
-            b.metric("Corrections", len(mistakes))
-            c.metric("Notes", len(words) + len(tips))
+    st.caption("This conversation")
+    a, b, c = st.columns(3)
+    a.metric("Messages", len(replies))
+    b.metric("Corrections", len(mistakes))
+    c.metric("Notes", len(words) + len(tips))
 
-            st.caption("All sessions")
-            stats = memory.get_learning_stats()
-            a, b, c = st.columns(3)
-            a.metric("Saved mistakes", stats["total_mistakes"])
-            b.metric("Correct reviews", stats["correct_answers"])
-            c.metric("Reviews due", stats["due_reviews"])
+    st.caption("All conversations")
+    stats = memory.get_learning_stats()
+    a, b, c = st.columns(3)
+    a.metric("Saved mistakes", stats["total_mistakes"])
+    b.metric("Correct reviews", stats["correct_answers"])
+    c.metric("Reviews due", stats["due_reviews"])
 
 
-# --------------------------------------------------
-# CONVERSATION HISTORY
-# --------------------------------------------------
-
-with st.expander("Conversation history"):
+@st.dialog("Conversation history", width="large", on_dismiss="rerun")
+def history_dialog():
     if not st.session_state.messages:
         st.caption("Nothing here yet.")
 
@@ -466,12 +452,19 @@ with st.expander("Conversation history"):
             audio_path = message.get("audio_path")
 
             if message["role"] == "assistant" and audio_path:
-                audio_file_path = Path(audio_path)
-
-                if audio_file_path.is_file():
-                    st.audio(str(audio_file_path), format="audio/wav")
+                if Path(audio_path).is_file():
+                    st.audio(audio_path, format="audio/wav")
                 else:
                     st.warning("The tutor's audio file is no longer available.")
+
+
+if window:
+    {
+        "knowledge": knowledge_dialog,
+        "mistakes": mistakes_dialog,
+        "progress": progress_dialog,
+        "history": history_dialog,
+    }[window]()
 
 
 # --------------------------------------------------
@@ -491,5 +484,7 @@ if last and last.get("speech_text"):
 
         with avatar_slot.container():
             render_avatar(
-                last["audio_path"], VOICE_SPEEDS[st.session_state.voice_speed]
+                last["audio_path"],
+                VOICE_SPEEDS[st.session_state.voice_speed],
+                last.get("mood", "neutral"),
             )

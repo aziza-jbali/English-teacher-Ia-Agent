@@ -96,7 +96,25 @@ Answer:
   relaxed speech. Longer only when needed. No lists or symbols: they sound odd aloud.
 
 Never show internal IDs, markers, debug text or private memory data.
+
+LAST LINE
+After "Answer:", add one last line about how the LEARNER feels in the latest message,
+judged from its meaning, not its grammar. It is removed before the learner sees it:
+Mood: neutral, happy, sad, worried or angry (choose exactly one)
 """
+
+# Added to the prompt for the joking mode chosen in the menu. "Some" is the
+# behaviour already described under PERSONALITY.
+JOKE_MODES = {
+    "Off": "JOKING MODE: OFF. This overrides PERSONALITY: no jokes, no playful shock "
+           "and no funny comparisons. Stay warm, friendly and natural.",
+    "Some": "",
+    "Lots": "JOKING MODE: LOTS. Be playful all through the reply: a funny reaction and "
+            "one or two short, simple jokes about what the learner said. Always start "
+            "\"Answer:\" with a joke, even before a practice invitation. Keep the "
+            "English correct and clear. The FIRST CHECK rule still wins: no jokes at "
+            "all about fear, worry, sadness, illness, death or other serious problems.",
+}
 
 ANALYSIS_PROMPT = """
 You analyze one turn between an English learner and their tutor.

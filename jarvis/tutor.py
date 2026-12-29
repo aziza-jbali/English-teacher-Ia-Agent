@@ -1,4 +1,5 @@
 """One tutor turn, from the learner's message to the reply."""
+import re
 from concurrent.futures import ThreadPoolExecutor
 
 from jarvis.learning import learn_from_turn
@@ -14,7 +15,7 @@ from jarvis.memory import (
     record_review_result,
     save_message,
 )
-from jarvis.prompts import SYSTEM_PROMPT
+from jarvis.prompts import JOKE_MODES, SYSTEM_PROMPT
 from jarvis.reviews import (
     build_mistake_memory,
     build_recurring_mistake_memory,
@@ -27,10 +28,12 @@ from jarvis.reviews import (
 )
 from jarvis.state import (
     get_active_review_id,
+    get_joke_mode,
     init_tutor_state,
     is_review_session_active,
     save_conversation_topic,
     set_active_review_id,
+    set_mood,
     set_review_session_active,
 )
 from jarvis.topics import (
@@ -73,6 +76,8 @@ APPLICATION_RULE = (
     "latest message first. Never claim a review was scored unless "
     "the application explicitly provides that result."
 )
+
+MOODS = ("neutral", "happy", "sad", "worried", "angry")
 
 # Fixed replies to review answers, in the three-heading reply format.
 NO_ACTIVE_REVIEW = (
@@ -139,6 +144,7 @@ def initialize_tutor_session():
     # A new live session starts without inheriting the previous
     # session's active conversation topic.
     save_conversation_topic(None, [])
+    set_mood("neutral")
 
     return session_id
 
@@ -249,6 +255,19 @@ def next_review_question(start_requested):
     )
 
 
+def split_mood(reply):
+    """Remove the model's "Mood:" line and return (reply, mood)."""
+
+    pattern = r"(?im)^[\s*_#-]*mood\s*[*_]*\s*:\s*[*_]*\s*([a-z]*).*$"
+    found = re.findall(pattern, reply)
+    mood = found[-1].lower() if found else "neutral"
+
+    return (
+        re.sub(pattern, "", reply).strip(),
+        mood if mood in MOODS else "neutral",
+    )
+
+
 def build_system_prompt(topic, history, vocabulary, lesson, review_note):
     """Add everything known about the learner to the tutor's instructions."""
 
@@ -265,6 +284,7 @@ def build_system_prompt(topic, history, vocabulary, lesson, review_note):
 
     return "\n\n".join([
         SYSTEM_PROMPT,
+        JOKE_MODES.get(get_joke_mode(), ""),
         build_mistake_memory(),
         build_recurring_mistake_memory(),
         progress,
@@ -368,7 +388,8 @@ def respond(message, session_id):
 
     # ---------------- Reply ----------------
 
-    reply = generate_tutor_response(messages).rstrip()
+    reply, mood = split_mood(generate_tutor_response(messages))
+    set_mood(mood)
     reply = (reply + next_review_question(start_requested)).strip()
 
     assistant_message_id = save_message(

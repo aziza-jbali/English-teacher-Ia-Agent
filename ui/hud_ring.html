@@ -1,9 +1,10 @@
 <!doctype html>
 <meta charset="utf-8">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <style>
+  html, body { overflow:hidden; }   /* never show a scroll bar */
   body { margin:0; text-align:center; background:transparent; font-family:Saira,system-ui,sans-serif; }
-  #ring { display:block; margin:0 auto; width:min(520px,100%); aspect-ratio:1; }
+  #ring { display:block; margin:0 auto; width:min(100vw, 100vh - 56px); aspect-ratio:1; }
   #replay { margin:2px 0 6px; padding:8px 20px; border-radius:4px; cursor:pointer; font:500 15px Saira,sans-serif;
             color:#c9f4f6; background:rgba(12,44,66,.7); border:1px solid rgba(110,214,226,.45); }
   #replay:hover, #replay:focus-visible { border-color:#7ff0f0; outline:none; }
@@ -46,7 +47,7 @@ __AUDIO__
   micChannel.postMessage({ ask: true });
 
   // ---------- Drawing ----------
-  const color = (a, light) => light ? `rgba(150,246,240,${a})` : `rgba(104,186,216,${a})`;
+  const color = (a, light) => `rgba(${light ? "__BRIGHT__" : "__SOFT__"},${a})`;
   let C, R;
 
   function arc(r, from, to, width, alpha, light) {
@@ -60,7 +61,7 @@ __AUDIO__
       paint(i / (count - 1), -h * R / 2, -w * R / 2, h * R, w * R); g.restore();
     }
   }
-  function glow(size) { g.shadowColor = "rgba(90,235,235,.9)"; g.shadowBlur = size * R; }
+  function glow(size) { g.shadowColor = "rgba(__BRIGHT__,.8)"; g.shadowBlur = size * R; }
 
   function measure() {
     let target = 0;
@@ -97,7 +98,7 @@ __AUDIO__
 
     // Light behind the ring, stronger when someone speaks.
     const light = g.createRadialGradient(C, C, 0, C, C, R);
-    light.addColorStop(0, `rgba(40,150,180,${.16 + level * .4})`); light.addColorStop(1, "rgba(20,80,120,0)");
+    light.addColorStop(0, `rgba(__SOFT__,${.12 + level * .3})`); light.addColorStop(1, "rgba(__SOFT__,0)");
     g.fillStyle = light; g.fillRect(0, 0, size, size);
 
     // Outer ring
