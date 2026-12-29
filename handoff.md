@@ -82,7 +82,7 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 - The microphone starts when the page opens, and is off while a window from the menu is open. **All speech near the microphone goes to Groq while the page is open.**
 - Sentiment: the tutor model reports the learner's mood from the words, not from the tone of voice. It changes the ring's colour and the speaking pace. Checked with real AI on 5 messages.
 - Joking mode in the menu: Off, Some or Lots. Serious subjects never get jokes.
-- New voice, Kokoro, with Piper as the fallback. **The code is in place, but Kokoro has not been run yet:** its files were still downloading. Run `python -m scripts.download_voice`, then check the pace (`KOKORO_SPEED`) and the delay before he speaks.
+- New voice, Kokoro, with Piper as the fallback. Measured on a Ryzen 5 7535HS: about 127 words per minute, and about 2 s to prepare 8 s of speech (Piper needed about 0.14 s). Files: `python -m scripts.download_voice`. If the delay is a problem, generate and play the first sentence before the rest.
 - The avatar uses `st.iframe` instead of the deprecated `st.components.v1.html`.
 
 ## 5) Unsuccessful attempts

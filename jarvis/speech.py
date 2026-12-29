@@ -1,5 +1,6 @@
 """Speech in (Groq Whisper, local Whisper as backup) and speech out (Kokoro, Piper as backup)."""
 import io
+import os
 import wave
 from functools import lru_cache
 from pathlib import Path
@@ -18,7 +19,9 @@ KOKORO_VOICES = KOKORO_FOLDER / "voices-v1.0.bin"
 # British men: bm_george, bm_fable, bm_lewis, bm_daniel.
 KOKORO_VOICE = "bm_george"
 # A calm, human pace for a beginner (lower = slower).
-KOKORO_SPEED = 0.8
+KOKORO_SPEED = 0.72
+# More threads were slower when measured on a 6-core processor.
+KOKORO_THREADS = max(1, min(6, (os.cpu_count() or 2) // 2))
 # Slower and gentler when the learner is sad, a little livelier when happy.
 MOOD_SPEED = {"sad": 0.92, "worried": 0.94, "angry": 0.95, "happy": 1.05}
 
@@ -47,9 +50,26 @@ def _load_whisper():
 
 @lru_cache(maxsize=1)
 def _load_kokoro():
+    import onnxruntime
     from kokoro_onnx import Kokoro
 
-    return Kokoro(str(KOKORO_MODEL), str(KOKORO_VOICES))
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = KOKORO_THREADS
+    session = onnxruntime.InferenceSession(
+        str(KOKORO_MODEL), options, providers=["CPUExecutionProvider"]
+    )
+
+    return Kokoro.from_session(session, str(KOKORO_VOICES))
+
+
+def preload_voice():
+    """Load Kokoro before the first reply needs it. Never raises."""
+    try:
+        if KOKORO_MODEL.is_file() and KOKORO_VOICES.is_file():
+            with _voice_lock:
+                _load_kokoro()
+    except Exception as error:
+        print(f"[Speech] Could not preload Kokoro: {error}")
 
 
 @lru_cache(maxsize=1)
@@ -102,6 +122,9 @@ def _speak_with_kokoro(text, output_path, mood):
         lang="en-gb",
         sentence_pause=SENTENCE_PAUSE,
     )
+
+    # Kokoro is quiet, and each voice differs: bring all of them to one volume.
+    samples = samples * (0.85 / max(float(np.abs(samples).max()), 0.05))
 
     with wave.open(str(output_path), "wb") as wav_file:
         wav_file.setnchannels(1)

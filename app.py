@@ -3,6 +3,7 @@ import html
 import re
 from datetime import datetime
 from pathlib import Path
+from threading import Thread
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -10,7 +11,7 @@ import streamlit.components.v1 as components
 from jarvis import lessons, memory, tutor
 from jarvis.lesson_reader import read_upload
 from jarvis.prompts import JOKE_MODES
-from jarvis.speech import generate_speech, transcribe
+from jarvis.speech import generate_speech, preload_voice, transcribe
 from jarvis.state import get_joke_mode, get_mood, set_joke_mode
 from ui.avatar import render_avatar
 from ui.reply import (
@@ -66,6 +67,15 @@ if "tutor_session_id" not in st.session_state:
 # --------------------------------------------------
 # JARVIS VOICE
 # --------------------------------------------------
+
+
+@st.cache_resource(show_spinner=False)
+def start_voice():
+    """Load the voice once per server, while the learner says the first sentence."""
+    Thread(target=preload_voice, daemon=True).start()
+
+
+start_voice()
 
 # Playback speed. Normal is 1, so the voice is not stretched and sounds natural.
 VOICE_SPEEDS = {"Slow": 0.88, "Normal": 1.0, "Fast": 1.25}
