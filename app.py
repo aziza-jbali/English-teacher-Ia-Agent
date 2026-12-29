@@ -192,9 +192,8 @@ else:
     caption = "Hi! Tap Talk to JARVIS, or type a message."
 
 
-
 # --------------------------------------------------
-# TOP ROW: CORRECTION | AVATAR | NEW WORD
+# TOP ROW: CORRECTION | AVATAR | NEW WORD + VOICE SPEED
 # --------------------------------------------------
 
 
@@ -216,7 +215,7 @@ def new_word_card():
     st.markdown(card("New word", body), unsafe_allow_html=True)
 
 
-left, center, right = st.columns([1, 1.7, 1], gap="large")
+left, center, right = st.columns([1, 2.1, 1], gap="medium")
 
 with left:
     st.markdown(
@@ -246,15 +245,16 @@ with center:
 
     voice_slot = st.empty()
 
-    # Changing the speed plays the latest reply again at the new speed.
-    st.radio("Voice speed", list(VOICE_SPEEDS), key="voice_speed", horizontal=True)
-
     if last and last.get("tts_error"):
         voice_slot.caption(last["tts_error"])
 
 
 with right:
     new_word_card()
+
+    with st.container(key="speedcard"):
+        # Changing the speed plays the latest reply again at the new speed.
+        st.radio("Voice speed", list(VOICE_SPEEDS), key="voice_speed", horizontal=True)
 
 
 # --------------------------------------------------
@@ -295,20 +295,20 @@ with st.container(key="hudbar"):
 # SIX LEARNING CARDS
 # --------------------------------------------------
 
-# title, description, button, icon, colour, message sent to the tutor or panel to open
+# title, description, button, icon, message sent to the tutor or panel to open
 TILES = [
-    ("Daily Conversation", "Practice real English, get corrections and learn new expressions.",
-     "Start Chat", "💬", "#2f7bff", "Let's practise a daily conversation. Ask me a question."),
-    ("What I’ve Learned", "Explore your grammar notes, vocabulary and key expressions.",
-     "View Knowledge", "📖", "#10c9a0", "knowledge"),
-    ("Grammar Academy", "Deep explanations and exercises.",
-     "Learn Grammar", "🏛️", "#a44bff", "Teach me one grammar point with examples and a short exercise."),
-    ("Writing Workshop", "Improve your writing with AI feedback.",
-     "Start Writing", "📝", "#ffa51f", "Give me a short writing topic, then correct what I write."),
-    ("My Mistakes", "Review your mistakes and practise again.",
-     "Review Mistakes", "⚠️", "#ff3b7f", "mistakes"),
-    ("My Progress", "Track your progress and see your achievements.",
-     "View Report", "🏆", "#16d5e6", "progress"),
+    ("Daily Conversation", "Practise real English and get corrections.",
+     "Start chat", "chat", "Let's practise a daily conversation. Ask me a question."),
+    ("What I’ve Learned", "Your lessons, new words and notes.",
+     "View knowledge", "menu_book", "knowledge"),
+    ("Grammar Academy", "One grammar point with a short exercise.",
+     "Learn grammar", "school", "Teach me one grammar point with examples and a short exercise."),
+    ("Writing Workshop", "Write a little and get it corrected.",
+     "Start writing", "edit", "Give me a short writing topic, then correct what I write."),
+    ("My Mistakes", "Look at your saved mistakes again.",
+     "Review mistakes", "replay", "mistakes"),
+    ("My Progress", "See how much you have done.",
+     "View report", "monitoring", "progress"),
 ]
 
 
@@ -345,23 +345,14 @@ def session_notes():
 
 for row in range(2):
     for col, i in zip(st.columns(3, gap="medium"), range(row * 3, row * 3 + 3)):
-        title, text, label, icon, colour, action = TILES[i]
+        title, text, label, icon, action = TILES[i]
         with col, st.container(key=f"tile_{i}"):
             st.markdown(
-                f"""<style>
-.st-key-tile_{i} {{ border:1.5px solid {colour}; border-radius:18px; padding:18px 16px;
-  background:linear-gradient(160deg,{colour}44,#0a0f24 75%); box-shadow:0 0 18px {colour}66;
-  text-align:center; margin-bottom:8px; }}
-.st-key-tile_{i} button {{ border:1px solid {colour} !important; border-radius:99px !important;
-  background:{colour}33 !important; }}
-</style>
-<div style="font-size:46px">{icon}</div>
-<div style="font-size:21px;font-weight:700">{title}</div>
-<div style="min-height:3.2rem;margin:6px 0;color:#d5d8ef">{text}</div>""",
+                f'<div class="tile-title">{title}</div><div class="tile-text">{text}</div>',
                 unsafe_allow_html=True,
             )
-            st.button(f"{label} →", key=f"tile_button_{i}", on_click=open_tile,
-                      args=(action,), use_container_width=True)
+            st.button(label, icon=f":material/{icon}:", key=f"tile_button_{i}",
+                      on_click=open_tile, args=(action,), use_container_width=True)
 
 
 def teach_lesson(text, title):

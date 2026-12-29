@@ -1,0 +1,149 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600&display=swap">
+<style>
+  body { margin:0; text-align:center; background:transparent; font-family:Saira,system-ui,sans-serif; }
+  #ring { display:block; margin:0 auto; width:min(520px,100%); aspect-ratio:1; }
+  #replay { margin:2px 0 6px; padding:8px 20px; border-radius:4px; cursor:pointer; font:500 15px Saira,sans-serif;
+            color:#c9f4f6; background:rgba(12,44,66,.7); border:1px solid rgba(110,214,226,.45); }
+  #replay:hover, #replay:focus-visible { border-color:#7ff0f0; outline:none; }
+</style>
+<canvas id="ring" role="img" aria-label="JARVIS"></canvas>
+__AUDIO__
+<script>
+  // The JARVIS ring. It moves with his voice while he speaks, and with the
+  // learner's microphone while they speak.
+  const canvas = document.getElementById("ring"), g = canvas.getContext("2d");
+  const voice = document.getElementById("voice"), TAU = Math.PI * 2;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const TEXT = { off:"", listening:"Listening", hearing:"I hear you", waiting:"Thinking", speaking:"Speaking" };
+  let mic = "off", micLevel = 0, level = 0, speaking = false, samples = null, rate = 1;
+  let spin = Date.now() / 1000 % 10000, before = performance.now();
+  const bars = new Float32Array(96);
+
+  // ---------- Voice playback ----------
+  if (voice) {
+    voice.defaultPlaybackRate = voice.playbackRate = __SPEED__;
+    document.getElementById("replay").onclick = () => { voice.currentTime = 0; voice.play(); };
+    // Tell the voice_chat component when to stop and start listening.
+    const channel = new BroadcastChannel("jarvis-voice");
+    voice.onplaying = () => { channel.postMessage("speaking"); speaking = true; };
+    voice.onpause = voice.onended = () => { channel.postMessage("done"); speaking = false; };
+    voice.play().catch(() => channel.postMessage("done"));
+    // Read the samples only to draw them. The sound does not pass through here,
+    // so a blocked AudioContext can never silence JARVIS.
+    fetch(voice.src).then(r => r.arrayBuffer())
+      .then(b => new OfflineAudioContext(1, 1, 22050).decodeAudioData(b))
+      .then(a => { samples = a.getChannelData(0); rate = a.sampleRate; }).catch(() => {});
+  }
+
+  // ---------- Microphone state, from the voice_chat component ----------
+  const micChannel = new BroadcastChannel("jarvis-mic");
+  micChannel.onmessage = ({ data }) => {
+    if (data.state) { mic = data.state; micLevel = 0; }
+    if (data.level !== undefined) micLevel = Math.min(1, data.level * 9);
+  };
+  micChannel.postMessage({ ask: true });
+
+  // ---------- Drawing ----------
+  const color = (a, light) => light ? `rgba(150,246,240,${a})` : `rgba(104,186,216,${a})`;
+  let C, R;
+
+  function arc(r, from, to, width, alpha, light) {
+    g.beginPath(); g.arc(C, C, r * R, from, to); g.lineWidth = Math.max(1, width * R);
+    g.strokeStyle = color(alpha, light); g.stroke();
+  }
+  // Small boxes along an arc, like a gauge.
+  function boxes(r, from, to, count, w, h, paint) {
+    for (let i = 0; i < count; i++) {
+      g.save(); g.translate(C, C); g.rotate(from + (to - from) * i / (count - 1)); g.translate(r * R, 0);
+      paint(i / (count - 1), -h * R / 2, -w * R / 2, h * R, w * R); g.restore();
+    }
+  }
+  function glow(size) { g.shadowColor = "rgba(90,235,235,.9)"; g.shadowBlur = size * R; }
+
+  function measure() {
+    let target = 0;
+    if (speaking && samples) {
+      // About 90 ms of JARVIS's real waveform around the current moment.
+      const start = Math.floor(voice.currentTime * rate), step = Math.floor(rate * .09 / bars.length);
+      let sum = 0;
+      for (let i = 0; i < bars.length; i++) {
+        let peak = 0;
+        for (let k = 0; k < step; k++) peak = Math.max(peak, Math.abs(samples[start + i * step + k] || 0));
+        bars[i] += (peak - bars[i]) * .45; sum += peak;
+      }
+      target = Math.min(1, sum / bars.length * 3.2);
+    } else {
+      target = mic === "hearing" || mic === "listening" ? micLevel : 0;
+      for (let i = 0; i < bars.length; i++) {
+        const wave = .5 + .5 * Math.sin(i * .9 + spin * 5) * Math.sin(i * .37 - spin * 3);
+        bars[i] += (target * wave * .8 - bars[i]) * .3;
+      }
+    }
+    level += (target - level) * .3;
+  }
+
+  function draw(now) {
+    const size = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
+    if (canvas.width !== size) canvas.width = canvas.height = size;
+    C = size / 2; R = size * .47;
+    const thinking = mic === "waiting" && !speaking;
+    spin += Math.min(.1, (now - before) / 1000) * (calm ? .05 : thinking ? 3.2 : 1 + level * 1.6);
+    before = now;
+    measure();
+    g.clearRect(0, 0, size, size);
+    const t = spin * .16, lit = .55 + level * .45;
+
+    // Light behind the ring, stronger when someone speaks.
+    const light = g.createRadialGradient(C, C, 0, C, C, R);
+    light.addColorStop(0, `rgba(40,150,180,${.16 + level * .4})`); light.addColorStop(1, "rgba(20,80,120,0)");
+    g.fillStyle = light; g.fillRect(0, 0, size, size);
+
+    // Outer ring
+    arc(.97, 0, TAU, .004, .5);
+    glow(.03); arc(.97, t - .8, t + 1.75, .022, .55 + level * .4); g.shadowBlur = 0;
+    arc(.955, t + 3.75, t + 4.1, .05, .6); arc(.955, t + 5.05, t + 5.3, .05, .75, true); arc(.955, t + 4.55, t + 4.75, .035, .45);
+    // Second ring and its dots
+    arc(.865, -t * .7, -t * .7 + 4.4, .004, .4);
+    boxes(.905, -t + 1.7, -t + 3.2, 13, .009, .009, (p, x, y, w, h) => { g.fillStyle = color(.75); g.fillRect(x, y, w, h); });
+    // Wide band
+    arc(.765, 0, TAU, .026, .15);
+    arc(.765, -t * 1.3 + 4.6, -t * 1.3 + 5.1, .05, .42); arc(.765, -t * 1.3 + 2, -t * 1.3 + 2.45, .05, .5);
+    boxes(.83, t * 1.2 + .4, t * 1.2 + 1.5, 11, .026, .026,
+          (p, x, y, w, h) => { g.fillStyle = color(.9 - p * .8, true); g.fillRect(x, y, w, h); });
+    // Bracket
+    arc(.685, t * .8 + 3.9, t * .8 + 5.4, .008, .75, true); arc(.655, t * .8 + 4, t * .8 + 5.2, .004, .5);
+    arc(.63, 0, TAU, .003, .3); arc(.63, -t * 2, -t * 2 + .8, .012, .7, true); arc(.63, -t * 2 + 3, -t * 2 + 3.5, .012, .6);
+    // Outlined gauge
+    boxes(.575, -t * .9 - 1.6, -t * .9 + .25, 19, .042, .028,
+          (p, x, y, w, h) => { g.lineWidth = Math.max(1, .005 * R); g.strokeStyle = color(.75, true); g.strokeRect(x, y, w, h); });
+    // Volume meter: more boxes light up when the voice is louder
+    boxes(.575, 2.25, 4.03, 20, .03, .06, (p, x, y, w, h) => {
+      g.fillStyle = color(p <= level * 1.15 ? 1 : .24, true); g.fillRect(x, y, w, h); });
+
+    // The voice itself, around the inner ring
+    g.lineCap = "round"; g.lineWidth = Math.max(1.5, .009 * R);
+    for (let i = 0; i < bars.length; i++) {
+      const a = i / bars.length * TAU - Math.PI / 2, long = .012 + Math.min(.135, bars[i] * .26);
+      g.strokeStyle = color(.35 + Math.min(.65, bars[i] * 2.4), true);
+      g.beginPath(); g.moveTo(C + Math.cos(a) * .405 * R, C + Math.sin(a) * .405 * R);
+      g.lineTo(C + Math.cos(a) * (.405 + long) * R, C + Math.sin(a) * (.405 + long) * R); g.stroke();
+    }
+    g.lineCap = "butt";
+    glow(.06 + level * .1); arc(.37 + level * .012, 0, TAU, .014 + level * .012, lit + .1, true);
+    arc(.37 + level * .012, t * 2, t * 2 + .9, .028, .95, true); arc(.37 + level * .012, t * 2 + 3.3, t * 2 + 4.1, .028, .8, true);
+    g.shadowBlur = 0;
+
+    // Name and state
+    const state = speaking ? "speaking" : mic, label = TEXT[state];
+    g.textAlign = "center"; g.textBaseline = "middle"; glow(.04 + level * .05);
+    g.fillStyle = "#dffcfb"; g.font = `600 ${.118 * R}px Saira,sans-serif`;
+    g.fillText("J.A.R.V.I.S", C, C - (label ? .035 * R : 0)); g.shadowBlur = 0;
+    g.fillStyle = color(.95, true); g.font = `400 ${.068 * R}px Saira,sans-serif`;
+    if (label) g.fillText(label, C, C + .085 * R);
+    canvas.dataset.state = state; canvas.dataset.level = level.toFixed(3);
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+</script>

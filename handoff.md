@@ -21,7 +21,7 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 
 | Check | Result |
 |---|---|
-| Page test in Chrome with fake AI replies (2026-12-29) | 11 of 11 pass: reply, voice, new word, lesson, resend after an error |
+| Page test in Chrome with fake AI replies (2026-12-29) | 18 of 18 pass: reply, voice, ring with voice and simulated microphone, speed, new word, lesson, resend after an error |
 | Slow / Normal / Fast voice | all pass: about 112 / 126 / 161 words per minute |
 | `test_memory`, `test_memory_full`, `test_vocabulary_timeline`, `test_lessons` (2026-12-29) | all pass |
 | Old and new code compared after the restructure | 55 AI requests and 17 replies identical |
@@ -34,7 +34,8 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 | File | Role |
 |---|---|
 | `app.py` | Streamlit page; `VOICE_SPEEDS` |
-| `ui/avatar.py`, `ui/reply.py`, `ui/styles.css` | Avatar and playback, reply parsing and cards, styling |
+| `ui/avatar.py`, `ui/hud_ring.html` | The JARVIS ring: playback and drawing |
+| `ui/reply.py`, `ui/styles.css` | Reply parsing and cards, styling |
 | `ui/voice_chat/index.html` | Hands-free microphone component |
 | `jarvis/tutor.py` | One turn: `respond()`; terminal version: `main()` |
 | `jarvis/prompts.py` | Tutor personality, level and reply format; analysis prompt |
@@ -76,6 +77,7 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 - The "New word" card shows the newest word saved in the session, a few seconds after the reply.
 - Resending the same message after an error no longer stores it twice.
 - Removed the pronunciation score card: nothing ever measured pronunciation. "New word" took its place.
+- New design, chosen by the user from a reference picture: a HUD ring replaces the man in the videos. It moves with JARVIS's real voice and with the learner's microphone. Voice speed is now three buttons under "New word". `assets/idle.mp4` and `talking.mp4` are no longer used but were kept.
 - The avatar uses `st.iframe` instead of the deprecated `st.components.v1.html`.
 
 ## 5) Unsuccessful attempts

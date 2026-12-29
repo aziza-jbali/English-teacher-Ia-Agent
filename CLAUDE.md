@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A single-user English tutor with an Arabic-speaking learner in mind: a Streamlit UI with speech in (Whisper), speech out (Piper "JARVIS" voice) and an animated avatar, backed by long-term learner memory in SQLite (mistakes, vocabulary, topics, spaced reviews). Python 3.11.
+A single-user English tutor with an Arabic-speaking learner in mind: a Streamlit UI with speech in (Whisper), speech out (Piper "JARVIS" voice) and a HUD ring that moves with the voice, backed by long-term learner memory in SQLite (mistakes, vocabulary, topics, spaced reviews). Python 3.11.
 
 ## Layout
 
-- `app.py`: the Streamlit page. `ui/`: avatar, reply cards, `styles.css` and the `voice_chat` component.
+- `app.py`: the Streamlit page. `ui/`: the JARVIS ring (`avatar.py`, `hud_ring.html`), reply cards, `styles.css` and the `voice_chat` component.
 - `jarvis/`: everything else. `tutor.py` (one turn), `llm.py` (Groq and Gemini), `prompts.py`, `topics.py`, `reviews.py`, `learning.py` (background saving), `state.py`, `speech.py`, `memory.py` (all SQL), `lesson_*.py`.
-- `assets/` (avatar videos), `models/` (Piper voice), `scripts/`, `tests/`.
+- `assets/` (videos of the old avatar, no longer used), `models/` (Piper voice), `scripts/`, `tests/`.
 - `learner_memory.db` in the root is the real database.
 
 `.venv/` and `.new_venv/` are Windows virtualenvs committed to git (about 34,800 tracked files). Exclude them from searches, and don't use them on Linux/macOS. `start_clap_listener.bat` uses `.new_venv`.
@@ -62,7 +62,7 @@ To test turns without real AI calls, replace `llm._gemini` and `llm._groq`: ever
 
 ## Architecture
 
-`app.py` (UI) → `tutor.respond(message, session_id)` (one turn) → `memory.py` (all learner data) → `learner_memory.db`. `app.py` shows the text first; at the very end of the page, `add_voice` calls `speech.generate_speech` and `app.py` refills the avatar slot, so keep that step last. `ui/avatar.py` plays it over `idle.mp4`/`talking.mp4`. The pace is for a beginner (about 125 words per minute): `LENGTH_SCALE` and `SENTENCE_PAUSE` in `speech.py` shape the voice, and `VOICE_SPEEDS` in `app.py` sets the playback rate.
+`app.py` (UI) → `tutor.respond(message, session_id)` (one turn) → `memory.py` (all learner data) → `learner_memory.db`. `app.py` shows the text first; at the very end of the page, `add_voice` calls `speech.generate_speech` and `app.py` refills the avatar slot, so keep that step last. `ui/avatar.py` puts it in `hud_ring.html`, which plays it and draws the ring. The pace is for a beginner (about 125 words per minute): `LENGTH_SCALE` and `SENTENCE_PAUSE` in `speech.py` shape the voice, and `VOICE_SPEEDS` in `app.py` sets the playback rate.
 
 ### Two LLM providers
 
@@ -95,6 +95,10 @@ State is stored in the `tutor_state` key/value table (`active_review_id`, `revie
 `ui/voice_chat/index.html` is a Streamlit component (plain JS, no build step). It detects the end of a sentence by silence (`SILENCE_MS`), sends 16 kHz PCM to `on_voice` in `app.py`, and `on_voice` transcribes it with `speech.transcribe` (Groq Whisper; the local `tiny` model is only a fallback) and calls `send_message`. No audio is saved to disk.
 
 It must not listen while JARVIS speaks. The avatar iframe announces `speaking`/`done` on the `jarvis-voice` BroadcastChannel; a turn that ends without speech resumes listening through a changed `turn` argument. Any new way of ending a turn has to trigger one of the two, or the component stays stuck on "answering".
+
+### The JARVIS ring
+
+`ui/hud_ring.html` is plain canvas code; `avatar.py` fills in `__AUDIO__` and `__SPEED__`. While JARVIS speaks it draws the samples around `voice.currentTime`. It decodes them separately and never routes the sound through an AudioContext, because a blocked context would silence him. While the learner speaks, `voice_chat` sends its state and microphone level on a second channel, `jarvis-mic`. Keep that apart from `jarvis-voice`, where any message other than `speaking` counts as `done`.
 
 ### The reply format is a contract
 
