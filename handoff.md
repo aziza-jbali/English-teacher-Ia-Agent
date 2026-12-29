@@ -15,7 +15,7 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 
 **The app works.** Start it from the project root with `streamlit run app.py`.
 
-- **Git:** the work is on the branch `restructure`. `main` still matches `origin/main` (`441362a9`). `origin` belongs to aziza-jbali. On 2026-12-29 the user approved pushing this branch there, and it was pushed; `main` was not touched. Pushing needs a classic token with the `repo` scope: a fine-grained token is refused (403) on a repository owned by another person. Ask before pushing again.
+- **Git:** `origin` belongs to aziza-jbali. On 2026-12-29, at the user's request, this work was pushed to both `restructure` and `main` (fast-forward from `441362a9`, nothing overwritten). Pushing needs a classic token with the `repo` scope: a fine-grained token is refused (403) on a repository owned by another person. Ask before pushing again.
 - **Python environment:** `venv/` in the project root (Python 3.11, CPU build of torch). It is not in git.
 - **Database:** `learner_memory.db` is the only copy left and holds real data. It is tracked in git but changes on every run, so it was left out of the commit on purpose.
 
@@ -100,7 +100,7 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 
 1. **Listen to the new pace** with the learner. Adjust `KOKORO_SPEED` and `SENTENCE_PAUSE` if it sounds unnatural.
 2. **Try one real lesson** and check the words Gemini picks.
-3. **Agree on the structure with aziza** before merging `restructure` into `main`. Almost every source file moved, so changes to the old `tutor.py` or `memory.py` will conflict.
+3. **Tell aziza that `main` has the new structure.** Almost every source file moved, so changes to the old `tutor.py` or `memory.py` will conflict.
 4. **Privacy:** `learner_memory.db` and its old copies are in the git history with real conversations. Deleting files does not remove them from the history. The repository owner must make it private or clean the history.
 5. **Decide on `.venv` and `.new_venv`** (455 MB each, tracked in git). The Windows clap launcher uses `.new_venv`, so check with aziza first.
 6. **Learner:** clear the review backlog. When last checked, every saved mistake was overdue.
