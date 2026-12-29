@@ -75,6 +75,7 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 - Removed `lesson_store.extract_lesson`: nothing called it, and it relied on a broken import.
 - The "New word" card shows the newest word saved in the session, a few seconds after the reply.
 - Resending the same message after an error no longer stores it twice.
+- Removed the pronunciation score card: nothing ever measured pronunciation. "New word" took its place.
 - The avatar uses `st.iframe` instead of the deprecated `st.components.v1.html`.
 
 ## 5) Unsuccessful attempts
@@ -95,5 +96,4 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 3. **Agree on the structure with aziza** before merging `restructure` into `main`. Almost every source file moved, so changes to the old `tutor.py` or `memory.py` will conflict.
 4. **Privacy:** `learner_memory.db` and its old copies are in the git history with real conversations. Deleting files does not remove them from the history. The repository owner must make it private or clean the history.
 5. **Decide on `.venv` and `.new_venv`** (455 MB each, tracked in git). The Windows clap launcher uses `.new_venv`, so check with aziza first.
-6. **Pronunciation score:** the card is always empty, because nothing measures pronunciation. Remove it, or choose a real pronunciation service.
-7. **Learner:** clear the review backlog. When last checked, every saved mistake was overdue.
+6. **Learner:** clear the review backlog. When last checked, every saved mistake was overdue.

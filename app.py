@@ -50,7 +50,6 @@ for key, default in {
     "messages": [],
     "draft": "",
     "turn": 0,
-    "pron_score": None,
     "voice_speed": "Normal",
 }.items():
     if key not in st.session_state:
@@ -192,11 +191,10 @@ if last:
 else:
     caption = "Hi! Tap Talk to JARVIS, or type a message."
 
-score = st.session_state.pron_score
 
 
 # --------------------------------------------------
-# TOP ROW: CARDS | AVATAR | SCORE
+# TOP ROW: CORRECTION | AVATAR | NEW WORD
 # --------------------------------------------------
 
 
@@ -230,7 +228,6 @@ with left:
         ),
         unsafe_allow_html=True,
     )
-    new_word_card()
 
 
 with center:
@@ -257,21 +254,7 @@ with center:
 
 
 with right:
-    shown = f"{int(score)}%" if score is not None else "—"
-    width = int(score) if score is not None else 0
-
-    st.markdown(
-        card(
-            "Today",
-            f'<div class="num">{shown}</div>'
-            f'<div class="sub">Pronunciation score</div>'
-            f'<div class="hud-bar">'
-            f'<div style="width:{width}%"></div>'
-            f"</div>",
-            "hud-score",
-        ),
-        unsafe_allow_html=True,
-    )
+    new_word_card()
 
 
 # --------------------------------------------------

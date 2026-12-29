@@ -121,5 +121,4 @@ In the "What I’ve Learned" dialog, an uploaded file is stored in MongoDB GridF
 ## Known issues
 
 - The user's message is saved before the Groq call. Resending the same text after an error reuses that row (`save_user_message`); an edited text adds a second one.
-- The pronunciation score is never filled: nothing measures pronunciation or sets `pron_score`.
 - `learner_memory.db` is tracked in git and holds real conversations. Every app run modifies it, so check that it isn't staged by accident.
