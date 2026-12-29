@@ -3,7 +3,6 @@ import base64
 from pathlib import Path
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 ASSETS = Path(__file__).parent.parent / "assets"
 
@@ -30,7 +29,7 @@ def render_avatar(audio_path=None, speed=1.0):
                   'background:#1a2030;color:#e6faff;border:1px solid rgba(34,211,238,.35)">'
                   '&#8635; Replay</button>')
 
-    components.html(
+    st.iframe(
         f"""<body style="margin:0;text-align:center">
 <video id="face" src="{idle}" autoplay loop muted playsinline
   style="width:min(402px,92vw);aspect-ratio:1;object-fit:cover;border-radius:50%;
@@ -51,4 +50,5 @@ def render_avatar(audio_path=None, speed=1.0):
   }}
 </script>""",
         height=480,
+        alt="JARVIS, the tutor's avatar",
     )

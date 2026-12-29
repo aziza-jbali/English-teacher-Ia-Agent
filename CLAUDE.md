@@ -22,6 +22,8 @@ python3.11 -m venv venv && source venv/bin/activate   # venv/ is gitignored
 pip install -r requirements.txt
 ```
 
+On Linux, add `--extra-index-url https://download.pytorch.org/whl/cpu` to get the CPU build of torch: it is several GB smaller, and local Whisper is only a fallback.
+
 PyAudio is installed on Windows only; it is only used by `clap_listener.py`. The app passes raw audio to Whisper, so it does not need `ffmpeg`.
 
 `.env` in the project root:
@@ -51,9 +53,10 @@ The tests are standalone scripts, not a pytest suite: their code runs at import.
 python -m tests.test_memory
 python -m tests.test_memory_full
 python -m tests.test_vocabulary_timeline
+python -m tests.test_lessons
 ```
 
-They cover `jarvis/memory.py` only, with a separate database and fake embeddings. New ones should do the same: set `memory.DB_PATH` to a temporary file and replace `memory.generate_embedding` before calling `init_db()`.
+The first three cover `jarvis/memory.py`; `test_lessons` covers lessons, resending after an error and the "New word" query. All use a separate database and fake AI. New ones should do the same: set `memory.DB_PATH` to a temporary file and replace `memory.generate_embedding` before calling `init_db()`.
 
 To test turns without real AI calls, replace `llm._gemini` and `llm._groq`: every Gemini text request goes through `llm.ask_gemini`, and every reply through `llm.generate_tutor_response`.
 
@@ -85,7 +88,7 @@ Background work runs on a single-worker executor (`_background`) to keep turns i
 
 Start/pause intent is matched by regex (`wants_to_start_reviews`, `wants_to_pause_reviews`). An answer only counts if it begins with `My answer to the review is:`. Answers are graded by exact match first, then Gemini, and the reply is a fixed string with no Groq call. A wrong answer keeps the same review active. An ordinary message during a review pauses it without scoring. The system prompt tells the model never to run reviews itself; keep that separation.
 
-State is stored in the `tutor_state` key/value table (`active_review_id`, `review_session_active`, `main_topic`, `subtopics`), so it is global: two open browser sessions share it. `initialize_tutor_session` clears the topic when a session starts. Intervals are `REVIEW_INTERVALS` in `memory.py`; the schedule lives on the `mistakes` table, while `mistake_review_state` and `review_attempts` are leftovers.
+State is stored in the `tutor_state` key/value table (`active_review_id`, `review_session_active`, `main_topic`, `subtopics`, `current_lesson`), so it is global: two open browser sessions share it. `initialize_tutor_session` clears the topic when a session starts. Intervals are `REVIEW_INTERVALS` in `memory.py`; the schedule lives on the `mistakes` table, while `mistake_review_state` and `review_attempts` are leftovers.
 
 ### Hands-free voice conversation
 
@@ -97,9 +100,13 @@ It must not listen while JARVIS speaks. The avatar iframe announces `speaking`/`
 
 The three headings required by `SYSTEM_PROMPT` (`English correction:`, `Why / More natural English:`, `Answer:`) are parsed in `ui/reply.py`: `parse_answer` for the UI cards and `prepare_speech_text` for speech. The fixed review replies in `tutor.py` use them too. Change them in all of these places together. If `Answer:` is missing, `prepare_speech_text` speaks the whole reply.
 
-### Lesson upload is unfinished
+### Lessons
 
-The "What I’ve Learned" dialog stores the uploaded file in MongoDB GridFS (`lesson_store.save_file`) and stops there. `lesson_store.extract_lesson`, which uses Gemini to pull out vocabulary and grammar, is never called by the app; pasted lesson text isn't saved; and the tutor never sees any lesson content.
+In the "What I’ve Learned" dialog, an uploaded file is stored in MongoDB GridFS (`lesson_store.save_file`). "Teach JARVIS" then works on a file or pasted text, with or without MongoDB: `lessons.learn_lesson` makes one Gemini call (`lesson_reader.extract_items`) and keeps at most 10 words and 2 grammar points as JSON in `tutor_state` (`current_lesson`). There is one current lesson; a new one replaces it. `build_lesson_context` adds it to the system prompt on normal turns, so keep it short. The words also go to `vocabulary_items` with source `Lesson`, through the background executor.
+
+### The "New word" card
+
+`new_word_card` in `app.py` is a fragment that checks the database every `NEW_WORD_REFRESH` seconds, because words are saved after the reply. It shows the newest `vocabulary_introduced` event of the session.
 
 ### Memory model
 
@@ -113,6 +120,6 @@ The "What I’ve Learned" dialog stores the uploaded file in MongoDB GridFS (`le
 
 ## Known issues
 
-- The user's message is saved before the Groq call, so resending after an error stores it twice.
-- The "New word" card and the pronunciation score are never filled: the prompt has no such heading and nothing sets `pron_score`.
+- The user's message is saved before the Groq call. Resending the same text after an error reuses that row (`save_user_message`); an edited text adds a second one.
+- The pronunciation score is never filled: nothing measures pronunciation or sets `pron_score`.
 - `learner_memory.db` is tracked in git and holds real conversations. Every app run modifies it, so check that it isn't staged by accident.

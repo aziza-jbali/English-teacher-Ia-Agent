@@ -1756,6 +1756,21 @@ def get_vocabulary():
         return cursor.fetchall()
 
 
+def get_latest_session_word(session_id):
+    """Return (term, meaning_en, meaning_ar) of the session's newest word, or None."""
+
+    with get_connection() as connection:
+        return connection.execute("""
+            SELECT v.term, v.meaning_en, v.meaning_ar
+            FROM learning_history h
+            JOIN vocabulary_items v ON v.id = h.vocabulary_id
+            WHERE h.session_id = ?
+              AND h.event_type = 'vocabulary_introduced'
+            ORDER BY h.id DESC
+            LIMIT 1
+        """, (session_id,)).fetchone()
+
+
 def search_vocabulary(term):
     """Search vocabulary items in vocabulary_items."""
 

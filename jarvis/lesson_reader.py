@@ -1,7 +1,10 @@
 """Read a lesson and ask Gemini for the words and grammar. Saves nothing to a database."""
 import json
 import sys
+import tempfile
 from pathlib import Path
+
+from jarvis.llm import ask_gemini
 
 
 def read_text(path):
@@ -29,6 +32,14 @@ def read_text(path):
     raise ValueError("Use a PDF, DOCX or TXT file.")
 
 
+def read_upload(data, filename):
+    """Return the text of an uploaded file, given its bytes."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / ("lesson" + Path(filename).suffix.lower())
+        path.write_bytes(data)
+        return read_text(path)
+
+
 PROMPT = """You are preparing review cards from an English lesson for one learner.
 Choose only what the learner can reuse when speaking or writing.
 
@@ -54,13 +65,7 @@ LESSON:
 
 
 def extract_items(text):
-    import tutor  # reuses your Gemini client and JSON parser
-    response = tutor.client.chat(
-        model=tutor.FAST_MODEL,
-        format="json",
-        messages=[{"role": "user", "content": PROMPT + text}],
-    )
-    data = tutor.parse_json_object(response["message"]["content"])
+    data = ask_gemini(PROMPT + text)
     if data is None:
         raise ValueError("The model did not return valid JSON. Run it again.")
     return data

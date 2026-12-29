@@ -7,7 +7,8 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
-from jarvis import memory, tutor
+from jarvis import lessons, memory, tutor
+from jarvis.lesson_reader import read_upload
 from jarvis.speech import generate_speech, transcribe
 from ui.avatar import render_avatar
 from ui.reply import (
@@ -65,6 +66,10 @@ if "tutor_session_id" not in st.session_state:
 
 # Playback speed: about 110, 125 and 160 words per minute.
 VOICE_SPEEDS = {"Slow": 0.8, "Normal": 0.9, "Fast": 1.15}
+
+
+# Seconds between checks for a newly saved word.
+NEW_WORD_REFRESH = 5
 
 
 def add_voice(message):
@@ -187,13 +192,31 @@ if last:
 else:
     caption = "Hi! Tap Talk to JARVIS, or type a message."
 
-new_word = parsed.get("new_word")
 score = st.session_state.pron_score
 
 
 # --------------------------------------------------
 # TOP ROW: CARDS | AVATAR | SCORE
 # --------------------------------------------------
+
+
+@st.fragment(run_every=NEW_WORD_REFRESH)
+def new_word_card():
+    """Words are saved in the background after the reply, so look again regularly."""
+    word = memory.get_latest_session_word(st.session_state.tutor_session_id)
+
+    if word:
+        term, meaning_en, meaning_ar = word
+        body = (
+            f'<div class="hud-value"><span class="new">{html.escape(term)}</span><br>'
+            f"{html.escape(short(meaning_en, 90))}"
+            f'<div dir="rtl">{html.escape(short(meaning_ar, 90))}</div></div>'
+        )
+    else:
+        body = '<div class="hud-value hud-muted">New words will appear here.</div>'
+
+    st.markdown(card("New word", body), unsafe_allow_html=True)
+
 
 left, center, right = st.columns([1, 1.7, 1], gap="large")
 
@@ -204,15 +227,10 @@ with left:
             f'<div class="hud-value">'
             f"{correction_html(last.get('user_text') if last else None, parsed.get('correction'))}"
             f"</div>",
-        )
-        + card(
-            "New word",
-            f'<div class="hud-value">{html.escape(short(new_word, 90))}</div>'
-            if new_word
-            else '<div class="hud-value hud-muted">New words will appear here.</div>',
         ),
         unsafe_allow_html=True,
     )
+    new_word_card()
 
 
 with center:
@@ -363,6 +381,22 @@ for row in range(2):
                       args=(action,), use_container_width=True)
 
 
+def teach_lesson(text, title):
+    """Give the lesson to the tutor and show the result."""
+    try:
+        with st.spinner("JARVIS is reading your lesson..."):
+            lesson = lessons.learn_lesson(text, title)
+        tutor.learn_lesson_words(lesson)
+        st.success(
+            f"JARVIS now knows this lesson: {len(lesson['words'])} words and "
+            f"{len(lesson['grammar'])} grammar points."
+        )
+        if lesson["shortened"]:
+            st.warning("The lesson is long, so only the first part was read.")
+    except Exception as error:
+        st.error(f"Could not read the lesson: {error}")
+
+
 @st.dialog("What I’ve Learned", width="large")
 def knowledge_dialog():
     file = st.file_uploader("Upload your lesson (PDF, DOCX or TXT)",
@@ -378,9 +412,32 @@ def knowledge_dialog():
         except Exception as error:
             st.error(f"Could not save the file: {error}")
 
+        # Works even when MongoDB is unavailable.
+        if st.button("Teach JARVIS this file", type="primary"):
+            try:
+                text = read_upload(file.getvalue(), file.name)
+            except Exception as error:
+                st.error(f"Could not read the file: {error}")
+            else:
+                teach_lesson(text, file.name)
+
     with st.expander("Or paste your lesson"):
-        st.text_area("Lesson text", key="knowledge_text", height=160,
-                     label_visibility="collapsed")
+        pasted = st.text_area("Lesson text", key="knowledge_text", height=160,
+                              label_visibility="collapsed")
+        if st.button("Teach JARVIS this text", disabled=not pasted.strip()):
+            teach_lesson(pasted, "Pasted lesson")
+
+    lesson = lessons.get_current_lesson()
+    if lesson:
+        st.markdown("**Current lesson**")
+        st.text(lesson["title"])
+        for word in lesson["words"]:
+            st.text(f"• {word['term']}: {word['meaning_en']} ({word['meaning_ar']})")
+        for point in lesson["grammar"]:
+            st.text(f"• {point['name']}: {point['rule']}")
+        if st.button("Stop using this lesson"):
+            lessons.clear_current_lesson()
+            st.rerun(scope="fragment")
 
     _, words, tips, _ = session_notes()
     if words or tips:

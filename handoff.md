@@ -1,4 +1,4 @@
-# Handoff: JARVIS English tutor (2026-12-28)
+# Handoff: JARVIS English tutor (2026-12-29)
 
 For the next developer or AI session. Read [CLAUDE.md](CLAUDE.md) for setup, commands and architecture; this file covers what happened and what is left.
 
@@ -15,19 +15,19 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 
 **The app works.** Start it from the project root with `streamlit run app.py`.
 
-- **Git:** the work is on the local branch `restructure`. `main` still matches `origin/main` (`441362a9`). `origin` belongs to aziza-jbali: **never push there**.
-- **Python environment:** the project has none for Linux. The running app uses a temporary one, `/tmp/claude-1000/s/664182958614/scratchpad/apptest/env`, which a reboot can delete.
+- **Git:** the work is on the branch `restructure`. `main` still matches `origin/main` (`441362a9`). `origin` belongs to aziza-jbali. On 2026-12-29 the user approved pushing this branch there, but GitHub refused it (403): the account `marwnbyh` has no write access. **The branch is not on GitHub yet.** Once aziza adds `marwnbyh` as a collaborator, run `git push origin restructure`.
+- **Python environment:** `venv/` in the project root (Python 3.11, CPU build of torch). It is not in git.
 - **Database:** `learner_memory.db` is the only copy left and holds real data. It is tracked in git but changes on every run, so it was left out of the commit on purpose.
 
 | Check | Result |
 |---|---|
-| Page test in Chrome with fake AI replies | 13 of 13 pass |
+| Page test in Chrome with fake AI replies (2026-12-29) | 11 of 11 pass: reply, voice, new word, lesson, resend after an error |
 | Slow / Normal / Fast voice | all pass: about 112 / 126 / 161 words per minute |
-| `test_memory`, `test_memory_full`, `test_vocabulary_timeline` | pass; last run before the tone and speed changes, which did not touch `memory.py` |
+| `test_memory`, `test_memory_full`, `test_vocabulary_timeline`, `test_lessons` (2026-12-29) | all pass |
 | Old and new code compared after the restructure | 55 AI requests and 17 replies identical |
 | Three spoken turns with real AI, using generated speech | pass; text 5-9 s after speaking ends |
 
-**Not tested:** Windows, the clap launcher, a real lesson upload to MongoDB, and how the new voice pace sounds to a person.
+**Not tested:** Windows, the clap launcher, a real lesson upload to MongoDB, lesson extraction with the real Gemini, and how the new voice pace sounds to a person.
 
 ## 3) Active files
 
@@ -41,8 +41,9 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 | `jarvis/llm.py` | Groq (replies, with a backup model) and Gemini (background JSON jobs) |
 | `jarvis/speech.py` | Groq Whisper with local fallback; Piper voice; `LENGTH_SCALE`, `SENTENCE_PAUSE` |
 | `jarvis/topics.py`, `reviews.py`, `learning.py`, `state.py` | Context, spaced reviews, background saving, saved state |
+| `jarvis/lessons.py`, `lesson_reader.py`, `lesson_store.py` | Current lesson for the tutor, reading and extraction, MongoDB file storage |
 | `jarvis/memory.py` | Database schema and learner data |
-| `tests/`, `scripts/generate_embeddings.py` | Memory tests; embedding backfill |
+| `tests/`, `scripts/generate_embeddings.py` | Memory and lesson tests; embedding backfill |
 
 ## 4) Changes made
 
@@ -69,6 +70,13 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 - Imported 6 old mistakes, then deleted 5 entries that were only capitals, spacing or punctuation.
 - Such mistakes are no longer saved. Missing apostrophes still are.
 
+**Known gaps closed (2026-12-29)**
+- Lessons reach the tutor: "Teach JARVIS" on a file or pasted text extracts up to 10 words and 2 grammar points, and adds them to the prompt and the vocabulary. It works without MongoDB.
+- Removed `lesson_store.extract_lesson`: nothing called it, and it relied on a broken import.
+- The "New word" card shows the newest word saved in the session, a few seconds after the reply.
+- Resending the same message after an error no longer stores it twice.
+- The avatar uses `st.iframe` instead of the deprecated `st.components.v1.html`.
+
 ## 5) Unsuccessful attempts
 
 | Tried | What happened | Used instead |
@@ -83,13 +91,9 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 ## 6) Next steps
 
 1. **Listen to the new pace** with the learner. Adjust `LENGTH_SCALE` and `SENTENCE_PAUSE` if it sounds unnatural.
-2. **Create a permanent environment:** `python3.11 -m venv venv`, then `pip install -r requirements.txt`.
-3. **Agree on the structure with aziza** before sharing the branch. Almost every source file moved, so changes to the old `tutor.py` or `memory.py` will conflict.
-4. **Privacy:** aziza's public repository contains real conversations in `learner_memory.db` and the old copies. Deleting files does not remove them from the git history. The repository owner must make it private or clean the history.
+2. **Try one real lesson** and check the words Gemini picks.
+3. **Agree on the structure with aziza** before merging `restructure` into `main`. Almost every source file moved, so changes to the old `tutor.py` or `memory.py` will conflict.
+4. **Privacy:** `learner_memory.db` and its old copies are in the git history with real conversations. Deleting files does not remove them from the history. The repository owner must make it private or clean the history.
 5. **Decide on `.venv` and `.new_venv`** (455 MB each, tracked in git). The Windows clap launcher uses `.new_venv`, so check with aziza first.
-6. **Known gaps:**
-   - Uploaded lessons never reach the tutor.
-   - The "New word" card and the pronunciation score are never filled.
-   - Resending after an error saves the message twice.
-   - `st.components.v1.html`, which shows the avatar, is deprecated. Replace it with `st.iframe` before upgrading Streamlit from 1.65.0.
+6. **Pronunciation score:** the card is always empty, because nothing measures pronunciation. Remove it, or choose a real pronunciation service.
 7. **Learner:** clear the review backlog. When last checked, every saved mistake was overdue.

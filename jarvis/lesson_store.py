@@ -1,15 +1,12 @@
+"""Keep the original lesson files in MongoDB. The tutor uses lessons.py instead."""
 import hashlib
 import os
 import sys
-import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
 
 import gridfs
 from dotenv import load_dotenv
 from pymongo import MongoClient
-
-from jarvis.lesson_reader import read_text, extract_items
 
 
 load_dotenv()
@@ -28,32 +25,6 @@ def save_file(data, filename):
     file_id = files.put(data, filename=filename, sha256=sha256)
     print("Saved.")
     return file_id
-
-
-def extract_lesson(file_id):
-    """Extract once, then reuse the saved result."""
-    existing = db.extractions.find_one({"file_id": file_id})
-    if existing:
-        return existing
-
-    stored = files.get(file_id)
-    with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / ("lesson" + Path(stored.filename).suffix.lower())
-        path.write_bytes(stored.read())
-        text = read_text(path)
-
-    data = extract_items(text)
-    document = {
-        "file_id": file_id,
-        "filename": stored.filename,
-        "text": text,
-        "vocabulary": data.get("vocabulary", []),
-        "grammar": data.get("grammar", []),
-        "status": "pending",
-        "created_at": datetime.now(timezone.utc),
-    }
-    db.extractions.insert_one(document)
-    return document
 
 
 if __name__ == "__main__":

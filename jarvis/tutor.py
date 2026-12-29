@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 
 from jarvis.learning import learn_from_turn
+from jarvis.lessons import build_lesson_context, save_lesson_vocabulary
 from jarvis.llm import generate_tutor_response
 from jarvis.memory import (
     create_conversation_session,
@@ -160,6 +161,36 @@ def get_session_chat_history(session_id, limit=30):
     return list(reversed(rows))
 
 
+def save_user_message(message, session_id):
+    """
+    Save the learner's message and return its ID. When the last turn failed
+    and the same message is sent again, reuse the row that is already there.
+    """
+
+    with get_connection() as connection:
+        row = connection.execute(
+            """
+            SELECT id, role, content
+            FROM conversations
+            WHERE session_id = ?
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (session_id,),
+        ).fetchone()
+
+    if row and row[1] == "user" and row[2] == message:
+        return row[0]
+
+    return save_message("user", message, session_id=session_id)
+
+
+def learn_lesson_words(lesson):
+    """Save the lesson's words after any learning that is still waiting."""
+
+    _background.submit(save_lesson_vocabulary, lesson)
+
+
 def score_review_answer(review_answer):
     """Grade an answer to the active review and return the fixed reply."""
 
@@ -218,7 +249,7 @@ def next_review_question(start_requested):
     )
 
 
-def build_system_prompt(topic, history, vocabulary, review_note):
+def build_system_prompt(topic, history, vocabulary, lesson, review_note):
     """Add everything known about the learner to the tutor's instructions."""
 
     stats = get_learning_stats()
@@ -240,6 +271,7 @@ def build_system_prompt(topic, history, vocabulary, review_note):
         topic,
         history,
         vocabulary,
+        lesson,
         review_note,
         APPLICATION_RULE,
     ])
@@ -292,12 +324,12 @@ def respond(message, session_id):
 
     # ---------------- Message and context ----------------
 
-    user_message_id = save_message("user", message, session_id=session_id)
+    user_message_id = save_user_message(message, session_id)
     history = get_session_chat_history(session_id, limit=30)
 
     is_review_control = pause_requested or start_requested
     topic = {}
-    topic_context = history_context = vocabulary_context = ""
+    topic_context = history_context = vocabulary_context = lesson_context = ""
 
     if not is_review_control:
         topic = update_conversation_topic(history, message_id=user_message_id)
@@ -314,11 +346,13 @@ def respond(message, session_id):
             subtopics=topic.get("subtopics", []),
             limit=5,
         ) or ""
+        lesson_context = build_lesson_context()
 
     messages = [{
         "role": "system",
         "content": build_system_prompt(
-            topic_context, history_context, vocabulary_context, review_note
+            topic_context, history_context, vocabulary_context, lesson_context,
+            review_note,
         ),
     }]
 
