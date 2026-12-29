@@ -15,7 +15,7 @@ Turn the cloned Streamlit tutor into a reliable voice conversation partner for a
 
 **The app works.** Start it from the project root with `streamlit run app.py`.
 
-- **Git:** the work is on the branch `restructure`. `main` still matches `origin/main` (`441362a9`). `origin` belongs to aziza-jbali. On 2026-12-29 the user approved pushing this branch there, but GitHub refused it (403): the account `marwnbyh` has no write access. **The branch is not on GitHub yet.** Once aziza adds `marwnbyh` as a collaborator, run `git push origin restructure`.
+- **Git:** the work is on the branch `restructure`. `main` still matches `origin/main` (`441362a9`). `origin` belongs to aziza-jbali. On 2026-12-29 the user approved pushing this branch there, and it was pushed; `main` was not touched. Pushing needs a classic token with the `repo` scope: a fine-grained token is refused (403) on a repository owned by another person. Ask before pushing again.
 - **Python environment:** `venv/` in the project root (Python 3.11, CPU build of torch). It is not in git.
 - **Database:** `learner_memory.db` is the only copy left and holds real data. It is tracked in git but changes on every run, so it was left out of the commit on purpose.
 
